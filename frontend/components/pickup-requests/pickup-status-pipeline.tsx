@@ -13,6 +13,7 @@ import {
   XCircle,
   type LucideIcon,
   TicketPercent,
+  PackagePlus,
 } from "lucide-react";
 import type { PickupRequestDto } from "@nationwide/shared-types";
 import { ProgressTimeline, type ProgressMilestone } from "@/components/ui/progress-timeline";
@@ -174,7 +175,7 @@ export function PickupStatusPipeline({ pickup }: { pickup: PickupRequestDto }) {
         <Detail
           icon={IndianRupee}
           label={
-            saved > 0 && amount > 0
+            (saved > 0 || pickup.doorSurcharge) && amount > 0
               ? "You pay"
               : pickup.verifiedPrice != null
                 ? "Final price"
@@ -182,8 +183,8 @@ export function PickupStatusPipeline({ pickup }: { pickup: PickupRequestDto }) {
           }
           value={
             amount > 0
-              ? saved > 0
-                ? `${money(pickup.payableAmount, pickup.currency)} (was ${money(amount, pickup.currency)})`
+              ? saved > 0 || pickup.doorSurcharge
+                ? `${money(pickup.payableAmount, pickup.currency)} (price ${money(amount, pickup.currency)})`
                 : money(amount, pickup.currency)
               : "Priced at pickup"
           }
@@ -194,6 +195,15 @@ export function PickupStatusPipeline({ pickup }: { pickup: PickupRequestDto }) {
             label={pickup.couponCode ? `Coupon ${pickup.couponCode}` : "Discount"}
             value={`You saved ${money(saved, pickup.currency)}`}
             tone="success"
+          />
+        )}
+        {pickup.doorSurcharge && (
+          <Detail
+            icon={PackagePlus}
+            label="Added at pickup"
+            value={`${money(pickup.doorSurcharge.amount, pickup.currency)}${
+              pickup.doorSurcharge.reason ? `: ${pickup.doorSurcharge.reason}` : ""
+            }`}
           />
         )}
       </div>

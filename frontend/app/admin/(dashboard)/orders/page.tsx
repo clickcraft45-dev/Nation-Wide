@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpDown, Package, Plus } from "lucide-react";
-import type { OrderDto, ShippingProviderDto } from "@nationwide/shared-types";
+import type { AwbProviderDto, OrderDto, ShippingProviderDto } from "@nationwide/shared-types";
 import { apiClient, errorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/utils/format-date-time";
 import { useDebouncedValue } from "@/lib/utils/use-debounced-value";
@@ -97,6 +97,14 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<OrderDto[]>([]);
   const [total, setTotal] = useState(0);
   const [providers, setProviders] = useState<ShippingProviderDto[]>([]);
+  // The resellers an AWB is booked with; each gets a button on every order still without one.
+  const [awbProviders, setAwbProviders] = useState<AwbProviderDto[]>([]);
+  useEffect(() => {
+    apiClient
+      .get<AwbProviderDto[]>("/admin/awb/providers")
+      .then(setAwbProviders)
+      .catch(() => setAwbProviders([]));
+  }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -317,7 +325,7 @@ export default function AdminOrdersPage() {
                   onSort={toggleSort}
                 />
                 <TableHead>Origin</TableHead>
-                <TableHead>Destination</TableHead>
+                <TableHead>Consignee</TableHead>
                 <TableHead>Provider</TableHead>
                 <SortableHead
                   label="Status"
@@ -333,7 +341,7 @@ export default function AdminOrdersPage() {
                   activeDir={sortDir}
                   onSort={toggleSort}
                 />
-                {isCancelledView && <TableHead>Refund / parcel</TableHead>}
+                {isCancelledView ? <TableHead>Refund / parcel</TableHead> : <TableHead>Book AWB</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -360,8 +368,22 @@ export default function AdminOrdersPage() {
                     <TableCell className="whitespace-nowrap">
                       {order.origin ?? <span className="text-muted-foreground">—</span>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {order.destination ?? <span className="text-muted-foreground">—</span>}
+                    <TableCell>
+                      {/* Who it goes to, then where: the two things asked about a parcel on the phone. */}
+                      {order.consignee?.name ? (
+                        <span className="block max-w-48 truncate font-medium text-foreground" title={order.consignee.name}>
+                          {order.consignee.name}
+                        </span>
+                      ) : null}
+                      <span
+                        className={
+                          order.consignee?.name
+                            ? "block whitespace-nowrap text-xs text-muted-foreground"
+                            : "block whitespace-nowrap"
+                        }
+                      >
+                        {order.destination ?? <span className="text-muted-foreground">—</span>}
+                      </span>
                     </TableCell>
                     <TableCell>{provider?.name ?? "—"}</TableCell>
                     <TableCell>
@@ -374,6 +396,30 @@ export default function AdminOrdersPage() {
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDateTime(order.createdAt)}
                     </TableCell>
+                    {!isCancelledView && (
+                      <TableCell>
+                        {shipment?.externalTrackingNumber ? (
+                          <span className="font-mono text-xs text-foreground">{shipment.externalTrackingNumber}</span>
+                        ) : order.status === "CANCELLED" ? (
+                          <span className="text-xs text-muted-foreground">Cancelled</span>
+                        ) : (
+                          // Each opens the AWB filling page for this order and provider, filled in from
+                          // what the partner collected at pickup; the admin checks it and books there.
+                          <div className="flex flex-wrap gap-1.5">
+                            {awbProviders.map((p) => (
+                              <Link
+                                key={p.code}
+                                href={`/admin/awb?provider=${p.code}&order=${order.id}`}
+                                title={p.configured ? `Book the AWB with ${p.name}` : `${p.name}: API login not set yet`}
+                                className="inline-flex min-h-8 items-center whitespace-nowrap rounded-full border border-border px-2.5 text-xs font-medium text-foreground hover:border-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                {p.name}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </TableCell>
+                    )}
                     {isCancelledView && (
                       <TableCell className="whitespace-nowrap">
                         <div className="flex items-center gap-2">

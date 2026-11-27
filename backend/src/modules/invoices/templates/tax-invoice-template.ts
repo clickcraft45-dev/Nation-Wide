@@ -4,6 +4,7 @@ import type { Invoice } from '@prisma/client';
 import {
   customInvoiceLineTotal,
   type CustomInvoiceLineDto,
+  type CustomsInvoiceBoxDto,
 } from '@nationwide/shared-types';
 import {
   brandAsset,
@@ -11,6 +12,7 @@ import {
   WATERMARK_STYLE,
 } from '../../rate-cards/brand-assets';
 import { dialablePhone } from '../../../common/utils/phone.util';
+import { contentsSummary, type InvoiceConsignee } from '../invoice-contents';
 
 // Plain React.createElement, not JSX, and a dynamic ESM import of @react-pdf/renderer — both for
 // exactly the reasons spelled out at the top of rate-cards/templates/classic-template.ts. This
@@ -39,6 +41,19 @@ export interface InvoiceExtras {
    * than collapsed into one number they would have to take on trust.
    */
   customLines?: CustomInvoiceLineDto[];
+  /**
+   * What was sent, box by box: each box's weight and size, and the goods in it with their
+   * declared value. Printed as its own "Shipment contents" table under the billed lines. The
+   * declared value is what the goods are worth, not what is being charged, and the PDF says so.
+   */
+  boxes?: CustomsInvoiceBoxDto[];
+  /** An amount the pickup partner added to the price at the door, and why. Already in the totals. */
+  addedAtDoor?: { amount: number; reason: string | null } | null;
+  /**
+   * Who the shipment goes to. Printed beside "Billed to" on an order invoice, because the
+   * customer paying and the person receiving abroad are usually different people.
+   */
+  consignee?: InvoiceConsignee | null;
 }
 
 /**
@@ -419,7 +434,40 @@ export async function renderTaxInvoice(
     ...extras.shipments.map(
       (sh) => `AWB ${sh.trackingNumber} (${sh.providerName})`,
     ),
+    extras.addedAtDoor && extras.addedAtDoor.amount > 0
+      ? `Includes ${money(extras.addedAtDoor.amount)} added at pickup${
+          extras.addedAtDoor.reason ? `: ${extras.addedAtDoor.reason}` : ''
+        }`
+      : null,
   ].filter((line): line is string => line !== null);
+
+  // Boxes that say something: an item in them, or at least a weight.
+  const contentBoxes = (extras.boxes ?? [])
+    .map((box, i) => ({ ...box, n: i + 1 }))
+    .filter((box) => box.items.length > 0 || box.weightKg > 0);
+  const contentsHaveItems = contentBoxes.some((box) => box.items.length > 0);
+  const summary = contentsSummary(contentBoxes);
+  const consignee = extras.consignee ?? null;
+  // The shipment strip: shown whenever there is a consignee or boxes to count.
+  const showShipmentStrip = Boolean(consignee) || contentBoxes.length > 0;
+  const kg = (n: number) =>
+    `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
+  const contentsW = {
+    sl: { width: '6%' },
+    desc: { flex: 1 },
+    qty: { width: '10%' },
+    rate: { width: '15%' },
+    val: { width: '17%' },
+  } as const;
+  const contentsTotal = contentBoxes.reduce(
+    (sum, box) =>
+      sum +
+      box.items.reduce(
+        (s2, item) => s2 + (item.quantity || 0) * (item.rate || 0),
+        0,
+      ),
+    0,
+  );
 
   const consolidatedLines = extras.lines ?? [];
   const scheduleLines = extras.customLines ?? [];
@@ -587,26 +635,79 @@ export async function renderTaxInvoice(
             `GSTIN ${invoice.recipientGstin ?? 'Unregistered (B2C)'}`,
           ),
         ]),
-        h(View, { key: 'rc', style: s.party }, [
-          h(Text, { key: 'label', style: s.label }, 'Supply details'),
-          h(Text, { key: 'r' }, 'Reverse charge: No'),
-          h(Text, { key: 'c' }, `Currency: ${invoice.currency}`),
-          extras.destination
-            ? h(
+        consignee
+          ? h(View, { key: 'ship', style: s.party }, [
+              h(Text, { key: 'label', style: s.label }, 'Consignee (ship to)'),
+              h(
                 Text,
-                { key: 'd', style: s.muted },
-                `Destination: ${extras.destination}`,
-              )
-            : null,
-          extras.shipments.length
-            ? h(
+                { key: 'n', style: s.partyName },
+                consignee.name ?? 'Name not recorded',
+              ),
+              ...consignee.addressLines.map((line, i) =>
+                h(Text, { key: `a${i}`, style: s.muted }, line),
+              ),
+              h(
                 Text,
-                { key: 'awb', style: s.muted },
-                `${extras.shipments.length} shipment${extras.shipments.length === 1 ? '' : 's'} included`,
-              )
-            : null,
-        ]),
+                { key: 'c', style: s.strong },
+                consignee.country.toUpperCase(),
+              ),
+              consignee.phone
+                ? h(
+                    Text,
+                    { key: 'p', style: s.muted },
+                    `Tel: ${consignee.phone}`,
+                  )
+                : null,
+            ])
+          : h(View, { key: 'rc', style: s.party }, [
+              h(Text, { key: 'label', style: s.label }, 'Supply details'),
+              h(Text, { key: 'r' }, 'Reverse charge: No'),
+              h(Text, { key: 'c' }, `Currency: ${invoice.currency}`),
+              extras.destination
+                ? h(
+                    Text,
+                    { key: 'd', style: s.muted },
+                    `Destination: ${extras.destination}`,
+                  )
+                : null,
+              extras.shipments.length
+                ? h(
+                    Text,
+                    { key: 'awb', style: s.muted },
+                    `${extras.shipments.length} shipment${extras.shipments.length === 1 ? '' : 's'} included`,
+                  )
+                : null,
+            ]),
       ]),
+
+      // --- The shipment at a glance: where, which AWB, how many boxes and items, what weight ---
+      showShipmentStrip
+        ? h(
+            View,
+            { key: 'shipment', style: [s.metaStrip, { marginTop: 14 }] },
+            [
+              // Already in the consignee block when there is one, so only shown without it.
+              extras.destination && !consignee
+                ? meta('Destination', extras.destination)
+                : null,
+              extras.shipments.length
+                ? meta(
+                    extras.shipments.length === 1 ? 'AWB' : 'AWBs',
+                    extras.shipments.map((sh) => sh.trackingNumber).join(', '),
+                  )
+                : null,
+              contentBoxes.length ? meta('Boxes', String(summary.boxes)) : null,
+              contentsHaveItems ? meta('Items', String(summary.items)) : null,
+              summary.actualWeightKg > 0
+                ? meta('Actual weight', kg(summary.actualWeightKg))
+                : null,
+              extras.weightKg !== null
+                ? meta('Chargeable weight', kg(extras.weightKg))
+                : null,
+              consignee ? meta('Reverse charge', 'No') : null,
+            ],
+          )
+        : null,
 
       // --- Line items ---
       h(View, { key: 'tbl', style: s.table }, [
@@ -764,6 +865,128 @@ export async function renderTaxInvoice(
               Text,
               { key: 'note', style: [s.small, { marginTop: 4 }] },
               'Schedule amounts include GST. The taxable value and tax shown above are derived from this total.',
+            ),
+          ])
+        : null,
+
+      // --- Shipment contents: each box and the goods in it ---
+      contentBoxes.length > 0
+        ? h(View, { key: 'contents', style: { marginTop: 18 } }, [
+            h(
+              Text,
+              { key: 'h', style: s.sectionTitle },
+              `Shipment contents (${contentBoxes.length} ${contentBoxes.length === 1 ? 'box' : 'boxes'}${
+                contentsHaveItems
+                  ? `, ${summary.items} ${summary.items === 1 ? 'item' : 'items'}`
+                  : ''
+              })`,
+            ),
+            h(View, { key: 'head', style: s.headRow }, [
+              h(Text, { key: 'n', style: [s.sth, contentsW.sl] }, '#'),
+              h(
+                Text,
+                { key: 'd', style: [s.sth, contentsW.desc] },
+                'Description of goods',
+              ),
+              h(
+                Text,
+                { key: 'q', style: [s.sth, s.right, contentsW.qty] },
+                'Qty',
+              ),
+              h(
+                Text,
+                { key: 'r', style: [s.sth, s.right, contentsW.rate] },
+                'Rate',
+              ),
+              h(
+                Text,
+                { key: 'v', style: [s.sth, s.right, contentsW.val] },
+                'Value',
+              ),
+            ]),
+            ...contentBoxes.flatMap((box) => [
+              h(
+                View,
+                {
+                  key: `box-${box.n}`,
+                  style: [s.bodyRow, { backgroundColor: PAPER }],
+                  wrap: false,
+                },
+                [
+                  h(
+                    Text,
+                    { key: 't', style: [s.std, s.strong, { flex: 1 }] },
+                    [
+                      `Box ${box.n}`,
+                      box.weightKg > 0 ? `${box.weightKg} kg` : null,
+                      box.dimensions ? `${box.dimensions} cm` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  ),
+                ],
+              ),
+              ...box.items.map((item, i) =>
+                h(
+                  View,
+                  {
+                    key: `box-${box.n}-item-${i}`,
+                    style: s.bodyRow,
+                    wrap: false,
+                  },
+                  [
+                    h(
+                      Text,
+                      { key: 'n', style: [s.std, contentsW.sl, s.muted] },
+                      String(i + 1),
+                    ),
+                    h(
+                      Text,
+                      { key: 'd', style: [s.std, contentsW.desc] },
+                      item.description,
+                    ),
+                    h(
+                      Text,
+                      { key: 'q', style: [s.std, s.right, contentsW.qty] },
+                      String(item.quantity),
+                    ),
+                    h(
+                      Text,
+                      { key: 'r', style: [s.std, s.right, contentsW.rate] },
+                      item.rate ? money(item.rate) : '—',
+                    ),
+                    h(
+                      Text,
+                      { key: 'v', style: [s.std, s.right, contentsW.val] },
+                      item.rate ? money(item.quantity * item.rate) : '—',
+                    ),
+                  ],
+                ),
+              ),
+            ]),
+            contentsHaveItems && contentsTotal > 0
+              ? h(View, { key: 'total', style: s.bodyRow, wrap: false }, [
+                  h(
+                    Text,
+                    { key: 'l', style: [s.std, s.strong, { flex: 1 }] },
+                    'Declared value of goods',
+                  ),
+                  h(
+                    Text,
+                    {
+                      key: 'v',
+                      style: [s.std, s.strong, s.right, contentsW.val],
+                    },
+                    money(contentsTotal),
+                  ),
+                ])
+              : null,
+            // Said out loud: a customer adding up the goods and comparing it with the total
+            // below would otherwise think the bill is wrong.
+            h(
+              Text,
+              { key: 'note', style: [s.small, { marginTop: 4 }] },
+              'Declared value of the goods carried, for reference. It is not part of the amount billed.',
             ),
           ])
         : null,

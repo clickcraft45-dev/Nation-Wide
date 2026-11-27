@@ -32,7 +32,8 @@ export interface InvoiceDto {
   orderId: string | null;
   /** What is being billed, when there is no order to describe it. */
   customLineDescription: string | null;
-  customerId: string;
+  /** Null once the customer was force-deleted; the invoice keeps its recipient snapshot. */
+  customerId: string | null;
   customer: { name: string; phone: string } | null;
   kind: InvoiceKind;
   status: InvoiceStatus;
@@ -171,4 +172,67 @@ export function customInvoiceLineTotal(line: CustomInvoiceLineDto): number {
 export function customInvoiceTotal(lines: CustomInvoiceLineDto[]): number {
   const sum = lines.reduce((acc, line) => acc + customInvoiceLineTotal(line), 0);
   return Math.round(sum * 100) / 100;
+}
+
+/**
+ * Every GST invoice one customer was issued over a period, added up: the monthly, quarterly,
+ * yearly or custom-window statement the office sends an account that wants one figure for the
+ * period. A summary of invoices already issued, NOT a new tax invoice: those invoices are the tax
+ * documents, and billing their orders again on a fresh number would charge the tax twice.
+ */
+export interface InvoiceStatementDto {
+  customer: { id: string; name: string; phone: string; gstin: string | null; address: string | null };
+  /** YYYY-MM-DD, both inclusive. */
+  from: string;
+  to: string;
+  /** What the window is, e.g. { kind: "Monthly", label: "November 2026" }. */
+  period: { kind: "Monthly" | "Quarterly" | "Yearly" | "Custom"; label: string };
+  /** Issued invoices in the window, oldest first, each with a line saying what it billed. */
+  invoices: (InvoiceDto & { description: string })[];
+  /** How many invoices in the window were cancelled, and so not counted. */
+  cancelledCount: number;
+  totals: {
+    taxableValue: number;
+    cgstAmount: number;
+    sgstAmount: number;
+    igstAmount: number;
+    totalTax: number;
+    nonTaxableCharges: number;
+    discountAmount: number;
+    totalAmount: number;
+  };
+}
+
+/**
+ * What the office records when an order is called off: what had been paid, the fee charged for
+ * cancelling, and the settlement that leaves (money back, or still owed). Its own "CXL/" series.
+ * Not a tax document; the fee is billed on its own GST invoice, named here as feeInvoiceNumber.
+ */
+export interface CancellationReceiptDto {
+  id: string;
+  receiptNumber: string;
+  orderId: string;
+  customerId: string;
+  customer: { name: string; phone: string } | null;
+  /** The tracking number the customer knows the shipment by. */
+  orderReference: string;
+  destination: string | null;
+  feeInvoiceId: string | null;
+  feeInvoiceNumber: string | null;
+  currency: string;
+  paidAmount: number;
+  cancellationFee: number;
+  /** What goes back to the customer. */
+  refundDue: number;
+  /** What the customer still owes, when the fee is more than they paid. */
+  balanceDue: number;
+  cancelledAt: string; // ISO 8601
+  cancellationReason: string | null;
+  createdAt: string; // ISO 8601
+}
+
+export interface CancellationReceiptListDto {
+  items: CancellationReceiptDto[];
+  /** Cancelled orders from before receipts existed, which have none yet. */
+  missingCount: number;
 }

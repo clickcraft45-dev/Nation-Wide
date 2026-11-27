@@ -161,6 +161,104 @@ class EnvironmentVariables {
 
   // Optional so the app still boots when ICL isn't the active adapter (e.g. local dev on the
   // stub). ICLShippingProviderAdapter itself throws a clear error if invoked without these set.
+  // AWB booking accounts with the Xpresion resellers (see awb-booking/xpresion-accounts.ts).
+  // All optional: an account without its login is listed but cannot book.
+  @IsOptional()
+  @IsString()
+  AWB_WORLDFIRST_USER_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_WORLDFIRST_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_WORLDFIRST_CUSTOMER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_WORLDFIRST_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_WORLDFIRST_PRINT_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_WORLDFIRST_SHIPPING_PROVIDER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ATLANTIC_USER_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ATLANTIC_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ATLANTIC_CUSTOMER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ATLANTIC_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ATLANTIC_PRINT_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ATLANTIC_SHIPPING_PROVIDER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_UNITEDEXPRESS_USER_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_UNITEDEXPRESS_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_UNITEDEXPRESS_CUSTOMER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_UNITEDEXPRESS_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_UNITEDEXPRESS_PRINT_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_UNITEDEXPRESS_SHIPPING_PROVIDER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ICL_USER_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ICL_PASSWORD?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ICL_CUSTOMER_CODE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ICL_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ICL_PRINT_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWB_ICL_SHIPPING_PROVIDER_CODE?: string;
+
   @IsOptional()
   @IsString()
   ICL_TRACKING_API_URL?: string;

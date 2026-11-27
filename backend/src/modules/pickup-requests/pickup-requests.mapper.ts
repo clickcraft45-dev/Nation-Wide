@@ -50,15 +50,28 @@ export function toPickupRequestDto(
             null,
         }
       : null,
+    doorSurcharge: pickupRequest.doorSurchargeAmount
+      ? {
+          amount: pickupRequest.doorSurchargeAmount,
+          reason: pickupRequest.doorSurchargeReason ?? '',
+          approvedByAdminName:
+            pickupRequest.doorSurchargeApprovedBy?.name ??
+            pickupRequest.doorSurchargeApprovedBy?.email ??
+            null,
+        }
+      : null,
     // Computed here so the customer app, the partner app and the door all quote one figure.
+    // Same sum as PickupRequestsService.payableFor.
     payableAmount:
       Math.round(
-        Math.max(
+        (Math.max(
           0,
           (pickupRequest.verifiedPrice ?? pickupRequest.estimatedPrice) -
             (pickupRequest.discountAmount ?? 0) -
             (pickupRequest.doorDiscountAmount ?? 0),
-        ) * 100,
+        ) +
+          (pickupRequest.doorSurchargeAmount ?? 0)) *
+          100,
       ) / 100,
 
     dropAtWarehouse: pickupRequest.dropAtWarehouse,

@@ -25,3 +25,4 @@ export * from "./rate-sheet";
 export * from "./announcement";
 export * from "./online-payment";
 export * from "./customs-invoice";
+export * from "./awb";

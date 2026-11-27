@@ -1883,6 +1883,83 @@ describe('PickupRequestsService', () => {
       });
     });
 
+    describe('amount added at the door', () => {
+      const verified = (extra: Record<string, unknown> = {}) =>
+        prisma.pickupRequest.findUnique.mockResolvedValue({
+          ...basePickupRequest,
+          verifiedAt: new Date(),
+          verifiedPrice: decimalLike(2555),
+          ...extra,
+        });
+
+      it('adds to what is collected, with the approving admin on record', async () => {
+        verified();
+        prisma.adminUser.findFirst.mockResolvedValue({ id: 'admin-1' });
+        await service.applyDoorSurcharge(
+          'pr-1',
+          {
+            amount: 245,
+            reason: 'Extra carton for the pickles',
+            approvedByAdminId: 'admin-1',
+          },
+          'partner-1',
+        );
+        expect(prisma.pickupRequest.update).toHaveBeenCalledWith({
+          where: { id: 'pr-1' },
+          data: expect.objectContaining({
+            doorSurchargeAmount: 245,
+            doorSurchargeApprovedByAdminId: 'admin-1',
+          }),
+        });
+
+        // 2,555 plus 245 is what the tolerance is now held to: the old price no longer passes.
+        verified({ doorSurchargeAmount: 245 });
+        await expect(
+          service.collectPayment(
+            'pr-1',
+            { payments: [{ method: 'CASH', amount: 2800 }] } as never,
+            'partner-1',
+          ),
+        ).resolves.toBeDefined();
+      });
+
+      it('needs an admin to approve it', async () => {
+        verified();
+        prisma.adminUser.findFirst.mockResolvedValue(null);
+        await expect(
+          service.applyDoorSurcharge(
+            'pr-1',
+            { amount: 245, reason: 'Extra carton' },
+            'partner-1',
+          ),
+        ).rejects.toThrow(/admin/);
+        expect(prisma.pickupRequest.update).not.toHaveBeenCalled();
+      });
+
+      it('is refused before the parcel is verified and after payment', async () => {
+        prisma.pickupRequest.findUnique.mockResolvedValue({
+          ...basePickupRequest,
+          verifiedAt: null,
+        });
+        await expect(
+          service.applyDoorSurcharge(
+            'pr-1',
+            { amount: 100, reason: 'x', approvedByAdminId: 'admin-1' },
+            'partner-1',
+          ),
+        ).rejects.toThrow(/not final/);
+
+        verified({ paymentCollectedAt: new Date() });
+        await expect(
+          service.applyDoorSurcharge(
+            'pr-1',
+            { amount: 100, reason: 'x', approvedByAdminId: 'admin-1' },
+            'partner-1',
+          ),
+        ).rejects.toThrow(/already been settled/);
+      });
+    });
+
     describe('part-payment', () => {
       const verified = () => {
         prisma.pickupRequest.findUnique.mockResolvedValue({

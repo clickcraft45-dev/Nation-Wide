@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/status-badge";
 import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ForceDeleteDialog } from "@/components/people/force-delete-dialog";
 import { useToast } from "@/components/ui/toast";
 import { B2bLinksCard } from "@/components/customers/b2b-links-card";
 
@@ -244,6 +245,17 @@ export default function AdminCustomerProfilePage() {
               <Button variant="secondary" size="sm">
                 <Trash2 className="h-3.5 w-3.5" aria-hidden />
                 Delete
+              </Button>
+            }
+          />
+          {/* Erases the account and everything on it except GST invoices. */}
+          <ForceDeleteDialog
+            kind="customer"
+            id={customer.id}
+            onDeleted={() => router.push("/admin/people")}
+            trigger={
+              <Button variant="secondary" size="sm" className="text-danger">
+                Force delete
               </Button>
             }
           />

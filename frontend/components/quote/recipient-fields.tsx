@@ -1,6 +1,7 @@
 "use client";
 
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useId, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import type { SavedRecipientDto } from "@nationwide/shared-types";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { PincodeInput } from "@/components/ui/pincode-input";
 import { PostalCodeInput } from "@/components/ui/postal-code-input";
@@ -81,6 +82,47 @@ export function toRecipientPayload(value: RecipientForm) {
   };
 }
 
+const normName = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+const digits = (v: string) => v.replace(/\D/g, "");
+
+/** The form holds exactly this saved consignee's address (it was filled from them). */
+function holdsSaved(value: RecipientForm, r: SavedRecipientDto): boolean {
+  return (
+    normName(value.name) === normName(r.name) &&
+    value.addressLine1.trim() === (r.addressLine1 ?? "").trim() &&
+    value.postalCode.trim() === (r.postalCode ?? "").trim()
+  );
+}
+
+/**
+ * The saved consignee a name or phone just typed belongs to, when it is safe to fill the rest in:
+ * exactly one saved consignee matches (a name shared by two is left to the "Saved recipients"
+ * list, where the city tells them apart), and the form is not holding something else the person
+ * typed. Filling is allowed over an empty form or over another saved consignee, never over a new
+ * address being typed by hand.
+ */
+export function matchSavedRecipient(
+  saved: SavedRecipientDto[],
+  value: RecipientForm,
+  key: "name" | "phone",
+  typed: string,
+): SavedRecipientDto | null {
+  const matches =
+    key === "name"
+      ? normName(typed)
+        ? saved.filter((r) => normName(r.name) === normName(typed))
+        : []
+      : digits(typed).length >= 6
+        ? saved.filter((r) => digits(r.phone ?? "") === digits(typed))
+        : [];
+  if (matches.length !== 1) return null;
+  const [match] = matches;
+  if (holdsSaved(value, match)) return null; // already filled from them
+  const others = (Object.keys(value) as (keyof RecipientForm)[]).filter((k) => k !== key);
+  const untouched = others.every((k) => !value[k].trim());
+  return untouched || saved.some((r) => holdsSaved(value, r)) ? match : null;
+}
+
 export function RecipientFields({
   value,
   onChange,
@@ -89,6 +131,8 @@ export function RecipientFields({
   country,
   onCountryChange,
   idPrefix = "recipient",
+  saved,
+  onPickSaved,
 }: {
   value: RecipientForm;
   onChange: Dispatch<SetStateAction<RecipientForm>>;
@@ -103,7 +147,17 @@ export function RecipientFields({
    */
   onCountryChange?: (countryName: string) => void;
   idPrefix?: string;
+  /**
+   * Consignees this customer has shipped to before. Their names and phones are suggested as they
+   * are typed, and typing one in full fills the rest of their details through `onPickSaved`.
+   */
+  saved?: SavedRecipientDto[];
+  onPickSaved?: (recipient: SavedRecipientDto) => void;
 }) {
+  const savedList = saved ?? [];
+  const namesId = useId();
+  const phonesId = useId();
+  const autofill = Boolean(onPickSaved) && savedList.length > 0;
   // India keeps the India Post field, unless the country is still open: then one worldwide field
   // (which asks India Post for a PIN itself) can also say which country it is.
   const usePinField = isIndia && !onCountryChange;
@@ -112,6 +166,14 @@ export function RecipientFields({
     value: value[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
       const next = e.target.value;
+      // A saved consignee's name or phone, typed or picked from the suggestions: fill them in.
+      if (autofill && (key === "name" || key === "phone")) {
+        const match = matchSavedRecipient(savedList, value, key, next);
+        if (match) {
+          onPickSaved!(match);
+          return;
+        }
+      }
       onChange((prev) => ({ ...prev, [key]: next }));
     },
     error: Boolean(errors[key]),
@@ -119,12 +181,33 @@ export function RecipientFields({
 
   return (
     <div className="space-y-4">
+      {autofill && (
+        <>
+          <datalist id={namesId}>
+            {savedList.map((r, i) => (
+              <option key={i} value={r.name} label={[r.city, r.country].filter(Boolean).join(", ")} />
+            ))}
+          </datalist>
+          <datalist id={phonesId}>
+            {savedList
+              .filter((r) => r.phone)
+              .map((r, i) => (
+                <option key={i} value={r.phone} label={r.name} />
+              ))}
+          </datalist>
+        </>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Recipient name" htmlFor={`${idPrefix}-name`} error={errors.name}>
-          <Input {...field("name")} />
+          <Input {...field("name")} list={autofill ? namesId : undefined} autoComplete={autofill ? "off" : undefined} />
         </Field>
         <Field label="Recipient phone" htmlFor={`${idPrefix}-phone`} error={errors.phone}>
-          <Input type="tel" {...field("phone")} />
+          <Input
+            type="tel"
+            {...field("phone")}
+            list={autofill ? phonesId : undefined}
+            autoComplete={autofill ? "off" : undefined}
+          />
         </Field>
       </div>
       <Field label="Address line 1" htmlFor={`${idPrefix}-addressLine1`} error={errors.addressLine1}>

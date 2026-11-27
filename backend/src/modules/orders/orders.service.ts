@@ -13,6 +13,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NOTIFICATION_TEMPLATES } from '../notifications/templates';
 import { InvoicesService } from '../invoices/invoices.service';
 import { ReceiptsService } from '../receipts/receipts.service';
+import {
+  CancellationReceiptsService,
+  cancellationFeeInvoiceDescription,
+} from '../receipts/cancellation-receipts.service';
 import { RoutingService } from '../routing/routing.service';
 import { CouponsService } from '../coupons/coupons.service';
 import type {
@@ -59,6 +63,13 @@ const withShipments = {
         originCountry: true,
         destCity: true,
         destCountry: true,
+        // The consignee, shown on the admin Orders list and the order page.
+        destName: true,
+        destPhone: true,
+        destAddressLine1: true,
+        destAddressLine2: true,
+        destState: true,
+        destPostalCode: true,
       },
     },
     pickupRequest: {
@@ -87,6 +98,7 @@ export class OrdersService {
     private readonly receipts: ReceiptsService,
     private readonly routing: RoutingService,
     private readonly coupons: CouponsService,
+    private readonly cancellationReceipts: CancellationReceiptsService,
   ) {}
 
   async create(dto: CreateOrderDto): Promise<OrderWithShipments> {
@@ -527,6 +539,11 @@ export class OrdersService {
     const blocked = this.cancellationBlockedReason(order);
     if (blocked) throw new BadRequestException(blocked);
 
+    // The admin who did this, or null when the customer cancelled their own order. Invoices and
+    // audit rows name an AdminUser, so a customer id must never be written there: it would fail
+    // the foreign key after the order was already cancelled.
+    const adminActorId = customerId ? null : actorId;
+
     const quote = await this.quoteCancellation(id);
     await this.prisma.order.update({
       where: { id },
@@ -565,9 +582,10 @@ export class OrdersService {
           {
             customerId: order.customerId,
             grossAmount: quote.totalFee,
-            description: `Cancellation charge for order ${id.slice(0, 8)}`,
+            // CancellationReceiptsService finds the fee's invoice by this description.
+            description: cancellationFeeInvoiceDescription(id),
           },
-          actorId,
+          adminActorId,
         );
       } catch (error) {
         this.logger.warn(
@@ -578,22 +596,27 @@ export class OrdersService {
       }
     }
 
-    await this.prisma.auditLog.create({
-      data: {
-        actorId,
-        action: 'ORDER_CANCELLED',
-        entity: 'Order',
-        entityId: id,
-        before: { status: order.status },
-        after: {
-          status: 'CANCELLED',
-          cancellationFee: quote.totalFee,
-          cancellationDistanceKm: quote.distanceKm,
-          cancellationDistanceSource: quote.distanceSource,
+    // The customer's own record of the cancellation and what it leaves to settle. After the fee
+    // invoice, so it can name it. Never throws: the cancellation is the fact being recorded.
+    await this.cancellationReceipts.issueQuietly(id, adminActorId);
+
+    if (adminActorId)
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: adminActorId,
+          action: 'ORDER_CANCELLED',
+          entity: 'Order',
+          entityId: id,
+          before: { status: order.status },
+          after: {
+            status: 'CANCELLED',
+            cancellationFee: quote.totalFee,
+            cancellationDistanceKm: quote.distanceKm,
+            cancellationDistanceSource: quote.distanceSource,
+          },
+          reason,
         },
-        reason,
-      },
-    });
+      });
 
     return this.findOne(id);
   }

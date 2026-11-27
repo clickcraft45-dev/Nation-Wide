@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import type { ItemCatalogEntryDto, SavedItemDto, ShipmentItemDto } from "@nationwide/shared-types";
+import type { SavedItemDto, ShipmentItemDto } from "@nationwide/shared-types";
 import { apiClient, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
+import { useItemCatalog } from "@/components/shipment/use-item-catalog";
 
 export interface ItemForm {
   /** The kind of goods ("Garments"). Not typed: it comes with an item picked from the list. */
@@ -113,28 +114,6 @@ export function itemProblem(
 export function validateItems(forms: ItemForm[], boxCount = 1): string | null {
   if (forms.length === 0) return "Add at least one item.";
   return itemProblem(forms, boxCount)?.message ?? null;
-}
-
-// Fetched once per page load and shared by every editor on it; it changes rarely.
-let catalogRequest: Promise<ItemCatalogEntryDto[]> | null = null;
-
-/** The admin's list of recurring items, offered as the item is typed. Empty if it fails. */
-function useItemCatalog(): ItemCatalogEntryDto[] {
-  const [catalog, setCatalog] = useState<ItemCatalogEntryDto[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    catalogRequest ??= apiClient.get<ItemCatalogEntryDto[]>("/item-catalog").catch(() => {
-      catalogRequest = null; // try again on the next editor that mounts
-      return [];
-    });
-    catalogRequest.then((list) => {
-      if (!cancelled) setCatalog(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return catalog;
 }
 
 const SELECT_CLASS =

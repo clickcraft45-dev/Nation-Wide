@@ -211,7 +211,9 @@ export interface PickupRequestDto {
   discountAmount: number | null;
   /** A discount the partner gave at the door, with the admin who approved it. */
   doorDiscount: DoorDiscountDto | null;
-  /** What is actually collected at the door: the priced amount less both discounts. */
+  /** An amount the partner added at the door, with the admin who approved it. */
+  doorSurcharge: DoorDiscountDto | null;
+  /** What is actually collected at the door: the priced amount less both discounts, plus any amount added. */
   payableAmount: number;
 
   dropAtWarehouse: boolean;
@@ -393,6 +395,9 @@ export interface ApplyDoorDiscountDto {
   reason?: string;
   approvedByAdminId?: string;
 }
+
+/** An amount added to the price at the door. Same shape and rules as a discount; 0 removes it. */
+export type ApplyDoorSurchargeDto = ApplyDoorDiscountDto;
 
 export interface CollectPaymentDto {
   /**

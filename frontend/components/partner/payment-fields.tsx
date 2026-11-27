@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BadgePercent, X } from "lucide-react";
+import { BadgePercent, Check, CirclePlus, X } from "lucide-react";
 import type { PaymentSplitDto, PaymentUpiDto, PickupRequestDto } from "@nationwide/shared-types";
 import { apiClient, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -17,22 +17,23 @@ export function formatInr(amount: number): string {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * What the customer pays, and why it is less than the price: the original figure struck through
- * with each deduction beneath it, the coupon from booking and the discount given at the door.
+ * What the customer pays, and how it got there from the price: the original figure struck through
+ * with each change beneath it, the coupon from booking, a discount given at the door, and any
+ * amount the partner added at the door.
  */
 export function AmountToCollect({ pickup }: { pickup: PickupRequestDto }) {
   const price = pickup.verifiedPrice ?? pickup.estimatedPrice;
-  const discounted = pickup.payableAmount < price;
+  const changed = round2(pickup.payableAmount) !== round2(price);
   return (
     <div className="text-center">
       <p className="text-xs text-muted-foreground">Amount To Collect</p>
-      {discounted && (
+      {changed && (
         <p className="text-base text-muted-foreground line-through" aria-label={`Was ${formatInr(price)}`}>
           {formatInr(price)}
         </p>
       )}
       <p className="text-3xl font-bold tabular-nums text-foreground">{formatInr(pickup.payableAmount)}</p>
-      {discounted && (
+      {changed && (
         <ul className="mx-auto mt-2 max-w-xs space-y-0.5 text-left text-xs">
           {pickup.discountAmount ? (
             <li className="flex justify-between gap-3">
@@ -51,83 +52,214 @@ export function AmountToCollect({ pickup }: { pickup: PickupRequestDto }) {
               <span className="font-medium text-success">−{formatInr(pickup.doorDiscount.amount)}</span>
             </li>
           )}
+          {pickup.doorSurcharge && (
+            <li className="flex justify-between gap-3">
+              <span className="text-muted-foreground">
+                Added at pickup
+                {pickup.doorSurcharge.approvedByAdminName ? ` (approved by ${pickup.doorSurcharge.approvedByAdminName})` : ""}
+              </span>
+              <span className="font-medium text-foreground">+{formatInr(pickup.doorSurcharge.amount)}</span>
+            </li>
+          )}
         </ul>
       )}
     </div>
   );
 }
 
-const SELECT_CLASS =
-  "h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+/**
+ * The admin who approved something at the door, picked with one tap. A row of large buttons rather
+ * than a dropdown: there are only a few admins, the partner is standing outside with one hand
+ * free, and a native select put a "Select the admin…" row in the list that looked like a choice.
+ */
+export function ApproverPicker({
+  id,
+  label = "Approved by",
+  approvers,
+  value,
+  onChange,
+  invalid,
+  hint,
+}: {
+  id: string;
+  label?: string;
+  approvers: { id: string; name: string }[];
+  value: string;
+  onChange: (id: string) => void;
+  invalid?: boolean;
+  hint: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p id={`${id}-label`} className="text-sm font-medium text-foreground">
+        {label}
+      </p>
+      {approvers.length === 0 ? (
+        <p className="rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning">
+          No admin accounts to choose from yet. Ask the office to add one.
+        </p>
+      ) : (
+        <div
+          role="radiogroup"
+          aria-labelledby={`${id}-label`}
+          aria-invalid={invalid || undefined}
+          className="grid grid-cols-2 gap-2"
+        >
+          {approvers.map((admin) => {
+            const selected = value === admin.id;
+            return (
+              <button
+                key={admin.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onChange(admin.id)}
+                className={cn(
+                  "flex min-h-12 items-center justify-center gap-1.5 rounded-lg border-2 px-2 text-center text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] motion-reduce:transform-none",
+                  selected
+                    ? "border-primary bg-primary/5 text-primary"
+                    : invalid
+                      ? "border-danger text-foreground active:bg-muted"
+                      : "border-border text-foreground active:bg-muted",
+                )}
+              >
+                {selected && <Check className="h-4 w-4 shrink-0" aria-hidden />}
+                <span className="min-w-0 break-words">{admin.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
+
+/** The two ways the partner can change the price at the door, worded once. */
+const ADJUSTMENT = {
+  discount: {
+    path: "door-discount",
+    open: "Give a discount",
+    title: "Discount",
+    amountLabel: "Rupees off (₹)",
+    apply: "Apply discount",
+    remove: "Remove discount",
+    removeTitle: "Remove the discount?",
+    given: "Discount",
+    reasonPlaceholder: "e.g. Regular customer, matched competitor price",
+    noAmount: "Enter the rupees to take off.",
+    noReason: "Say why the discount was given.",
+    noApprover: "Pick the admin who approved the discount.",
+    hint: "Ring an admin before giving a discount. Their name goes on the record.",
+    saveFailed: "Couldn't save the discount. Try again.",
+    icon: BadgePercent,
+  },
+  surcharge: {
+    path: "door-surcharge",
+    open: "Add an amount",
+    title: "Add to the amount",
+    amountLabel: "Rupees to add (₹)",
+    apply: "Add amount",
+    remove: "Remove amount",
+    removeTitle: "Remove the added amount?",
+    given: "Added",
+    reasonPlaceholder: "e.g. Extra carton, re-packed a box",
+    noAmount: "Enter the rupees to add.",
+    noReason: "Say what the amount is for.",
+    noApprover: "Pick the admin who approved the amount.",
+    hint: "Ring an admin before adding to the price. Their name goes on the record.",
+    saveFailed: "Couldn't save the amount. Try again.",
+    icon: CirclePlus,
+  },
+} as const;
 
 /**
- * Taking money off at the door. The partner rings an admin first: the admin is named on the
- * record, with a reason, because a discount the partner could give alone is cash they could keep.
+ * Changing the price at the door: taking money off (a discount) or adding to it (extra packing,
+ * a box re-done). Either way the partner rings an admin first, and the admin is named on the
+ * record with a reason, because a price the partner could change alone is cash they could keep.
  */
-export function DoorDiscount({
+export function DoorAdjustment({
+  kind,
   pickup,
   apiBase,
   approvers,
   onChange,
 }: {
+  kind: "discount" | "surcharge";
   pickup: PickupRequestDto;
   apiBase: string;
   approvers: { id: string; name: string }[];
   onChange: (updated: PickupRequestDto) => void;
 }) {
+  const copy = ADJUSTMENT[kind];
+  const Icon = copy.icon;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [approverId, setApproverId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const idPrefix = `${pickup.id}-discount`;
-  // The most it may take off: whatever the coupon left, less a rupee so something is paid.
-  const afterCoupon = pickup.payableAmount + (pickup.doorDiscount?.amount ?? 0);
+  const idPrefix = `${pickup.id}-${kind}`;
+  const current = kind === "discount" ? pickup.doorDiscount : pickup.doorSurcharge;
+  // What the customer pays without this adjustment, so the preview and the limits are measured
+  // from the right figure whether or not one is already applied.
+  const without =
+    kind === "discount"
+      ? pickup.payableAmount + (pickup.doorDiscount?.amount ?? 0)
+      : pickup.payableAmount - (pickup.doorSurcharge?.amount ?? 0);
   const value = Number(amount);
+  const next = round2(kind === "discount" ? without - value : without + value);
 
-  async function submit(next: number) {
+  async function submit(nextAmount: number) {
     setIsSaving(true);
     setError(null);
     try {
-      const updated = await apiClient.patch<PickupRequestDto>(`${apiBase}/${pickup.id}/door-discount`, {
-        amount: next,
-        ...(next > 0 ? { reason: reason.trim(), approvedByAdminId: approverId } : {}),
+      const updated = await apiClient.patch<PickupRequestDto>(`${apiBase}/${pickup.id}/${copy.path}`, {
+        amount: nextAmount,
+        ...(nextAmount > 0 ? { reason: reason.trim(), approvedByAdminId: approverId } : {}),
       });
       onChange(updated);
       setOpen(false);
       setAmount("");
       setReason("");
       setApproverId("");
+      setTried(false);
     } catch (err) {
-      setError(errorMessage(err, "Couldn't save the discount. Try again."));
+      setError(errorMessage(err, copy.saveFailed));
     } finally {
       setIsSaving(false);
     }
   }
 
   function apply() {
-    if (!(value > 0)) return setError("Enter the rupees to take off.");
-    if (value >= afterCoupon) return setError(`The discount must be less than ${formatInr(afterCoupon)}.`);
-    if (reason.trim().length < 3) return setError("Say why the discount was given.");
-    if (!approverId) return setError("Pick the admin who approved the discount.");
+    setTried(true);
+    if (!(value > 0)) return setError(copy.noAmount);
+    if (kind === "discount" && value >= without) {
+      return setError(`The discount must be less than ${formatInr(without)}.`);
+    }
+    if (reason.trim().length < 3) return setError(copy.noReason);
+    if (!approverId) return setError(copy.noApprover);
     void submit(round2(value));
   }
 
-  if (pickup.doorDiscount) {
+  if (current) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
         <div className="min-w-0">
-          <p className="font-medium text-foreground">Discount {formatInr(pickup.doorDiscount.amount)} given</p>
-          <p className="truncate text-xs text-muted-foreground">{pickup.doorDiscount.reason}</p>
+          <p className="font-medium text-foreground">
+            {copy.given} {formatInr(current.amount)}
+            {kind === "discount" ? " given" : ""}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">{current.reason}</p>
         </div>
         <ConfirmDialog
-          title="Remove the discount?"
-          description={`The customer will pay ${formatInr(afterCoupon)} again.`}
-          confirmLabel="Remove discount"
+          title={copy.removeTitle}
+          description={`The customer will pay ${formatInr(round2(without))} again.`}
+          confirmLabel={copy.remove}
           onConfirm={() => submit(0)}
           trigger={
-            <Button type="button" variant="ghost" size="lg" isLoading={isSaving} aria-label="Remove the discount">
+            <Button type="button" variant="ghost" size="lg" isLoading={isSaving} aria-label={copy.removeTitle}>
               <X className="h-4 w-4" aria-hidden />
               Remove
             </Button>
@@ -140,17 +272,17 @@ export function DoorDiscount({
   if (!open) {
     return (
       <Button type="button" variant="secondary" size="lg" className="w-full" onClick={() => setOpen(true)}>
-        <BadgePercent className="h-4 w-4" aria-hidden />
-        Give a discount
+        <Icon className="h-4 w-4" aria-hidden />
+        {copy.open}
       </Button>
     );
   }
 
   return (
     <div className="space-y-3 rounded-lg border border-border p-3">
-      <p className="text-sm font-medium text-foreground">Discount</p>
+      <p className="text-sm font-medium text-foreground">{copy.title}</p>
       <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-amount`}>Rupees off (₹)</Label>
+        <Label htmlFor={`${idPrefix}-amount`}>{copy.amountLabel}</Label>
         <Input
           id={`${idPrefix}-amount`}
           type="number"
@@ -162,9 +294,9 @@ export function DoorDiscount({
           className="h-12 text-lg font-semibold"
           placeholder="0"
         />
-        {value > 0 && value < afterCoupon && (
+        {value > 0 && next > 0 && (
           <p className="text-xs text-muted-foreground">
-            Customer pays {formatInr(round2(afterCoupon - value))} instead of {formatInr(afterCoupon)}.
+            Customer pays {formatInr(next)} instead of {formatInr(round2(without))}.
           </p>
         )}
       </div>
@@ -175,33 +307,27 @@ export function DoorDiscount({
           value={reason}
           maxLength={300}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="e.g. Regular customer, matched competitor price"
+          placeholder={copy.reasonPlaceholder}
         />
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-approver`}>Approved by</Label>
-        <select
-          id={`${idPrefix}-approver`}
-          value={approverId}
-          onChange={(e) => setApproverId(e.target.value)}
-          className={SELECT_CLASS}
-        >
-          <option value="">Select the admin who approved…</option>
-          {approvers.map((admin) => (
-            <option key={admin.id} value={admin.id}>
-              {admin.name}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-muted-foreground">Ring an admin before giving a discount. Their name goes on the record.</p>
-      </div>
+      <ApproverPicker
+        id={`${idPrefix}-approver`}
+        approvers={approvers}
+        value={approverId}
+        onChange={(id) => {
+          setApproverId(id);
+          if (error === copy.noApprover) setError(null);
+        }}
+        invalid={tried && !approverId}
+        hint={copy.hint}
+      />
       {error && <FieldError>{error}</FieldError>}
       <div className="flex gap-2">
         <Button type="button" variant="secondary" size="lg" className="flex-1" onClick={() => setOpen(false)}>
           Cancel
         </Button>
         <Button type="button" size="lg" className="flex-1" onClick={apply} isLoading={isSaving}>
-          Apply discount
+          {copy.apply}
         </Button>
       </div>
     </div>

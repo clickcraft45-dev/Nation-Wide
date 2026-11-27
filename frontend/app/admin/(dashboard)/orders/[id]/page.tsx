@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { MapPin, User } from "lucide-react";
+import { MapPin, Navigation, User } from "lucide-react";
 import type {
   OrderDto,
   CustomerDto,
@@ -23,6 +23,7 @@ import { OrderPickupCard } from "@/components/orders/order-pickup-card";
 import { OrderPaymentCard } from "@/components/orders/order-payment-card";
 import { OrderDocumentsCard } from "@/components/orders/order-documents-card";
 import { AwbHistoryCard } from "@/components/orders/awb-history-card";
+import { AwbBookingCard } from "@/components/orders/awb-booking-card";
 
 export default function AdminOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -105,6 +106,7 @@ export default function AdminOrderDetailPage() {
             <OrderStatusBadge status={order.status} />
           </div>
 
+
           {/* Two columns from lg up: the order's own record on the left, where it lives now, and
               the parcel's journey on the right. Below lg they stack and the tracking rail lands
               under the shipments it describes. */}
@@ -140,6 +142,8 @@ export default function AdminOrderDetailPage() {
                   )}
                 </CardContent>
               </Card>
+
+              <ConsigneeCard order={order} pickup={pickup} />
 
               {pickup && <OrderPickupCard pickup={pickup} />}
 
@@ -182,15 +186,77 @@ export default function AdminOrderDetailPage() {
               </Card>
             </div>
 
-            {/* Sticky, because the left column is the long one — the journey should stay on
-                screen while an admin scrolls a multi-shipment order. */}
-            <aside className="space-y-6 lg:sticky lg:top-4 lg:self-start">
+            {/* The journey, then the AWB action under it. Not sticky: with the AWB card the column
+                can be taller than the screen, and a stuck column hides its own bottom. */}
+            <aside className="space-y-6 lg:self-start">
               <OrderTrackingPanel shipments={order.shipments} />
+              {/* Provider and sub-provider, then the AWB entry for this order. */}
+              <AwbBookingCard
+                key={pickup?.id ?? "no-pickup"}
+                orderId={order.id}
+                pickup={pickup}
+                mappedAwb={order.shipments.find((sh) => sh.externalTrackingNumber)?.externalTrackingNumber ?? null}
+              />
               <AwbHistoryCard shipments={order.shipments} />
             </aside>
           </div>
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Who the parcel is going to. Read from the pickup when there is one, because the partner may
+ * have taken down or corrected the address at the door; otherwise from the order's quote.
+ */
+function ConsigneeCard({ order, pickup }: { order: OrderDto; pickup: PickupRequestDto | null }) {
+  const fromPickup = pickup?.recipient;
+  const c = order.consignee;
+  const name = fromPickup?.name ?? c?.name ?? null;
+  const phone = fromPickup?.phone ?? c?.phone ?? null;
+  const lines = fromPickup
+    ? [
+        fromPickup.addressLine1,
+        fromPickup.addressLine2,
+        [fromPickup.city, fromPickup.state, fromPickup.postalCode].filter(Boolean).join(", "),
+        pickup?.destCountry ?? c?.country,
+      ]
+    : [
+        c?.addressLine1,
+        c?.addressLine2,
+        [c?.city, c?.state, c?.postalCode].filter(Boolean).join(", "),
+        c?.country,
+      ];
+  const address = lines.filter((line): line is string => Boolean(line && line.trim()));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Navigation className="h-4 w-4" aria-hidden />
+          Consignee
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {name || address.length > 0 ? (
+          <div className="space-y-1 text-sm">
+            <p className="font-medium text-foreground">{name ?? "Name not taken down yet"}</p>
+            {phone && (
+              <a href={`tel:${phone}`} className="block text-muted-foreground hover:text-foreground hover:underline">
+                {phone}
+              </a>
+            )}
+            {address.map((line, i) => (
+              <p key={i} className="text-muted-foreground">
+                {line}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No consignee recorded on this order.</p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

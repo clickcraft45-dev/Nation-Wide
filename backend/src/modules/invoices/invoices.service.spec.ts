@@ -592,4 +592,233 @@ describe('InvoicesService', () => {
       expect(notifications.enqueue).not.toHaveBeenCalled();
     });
   });
+
+  describe('statement', () => {
+    const row = (overrides: Record<string, unknown>) => ({
+      id: 'inv-x',
+      invoiceNumber: 'NW/2026-27/00100',
+      financialYear: '2026-27',
+      kind: 'ORDER',
+      status: 'ISSUED',
+      orderId: 'order-1',
+      customerId: 'cust-1',
+      customLineDescription: null,
+      invoiceDate: new Date('2026-11-05T06:00:00Z'),
+      periodFrom: null,
+      periodTo: null,
+      recipientName: 'Ravi Kumar',
+      recipientPhone: '+919876500000',
+      recipientGstin: null,
+      recipientAddress: null,
+      placeOfSupplyState: 'Telangana',
+      placeOfSupplyCode: '36',
+      currency: 'INR',
+      taxableValue: 1000,
+      cgstRate: 9,
+      cgstAmount: 90,
+      sgstRate: 9,
+      sgstAmount: 90,
+      igstRate: 0,
+      igstAmount: 0,
+      totalTax: 180,
+      nonTaxableCharges: 0,
+      discountAmount: 0,
+      totalAmount: 1180,
+      breakdownSource: 'RATE_OPTION',
+      sentAt: null,
+      cancelledAt: null,
+      cancellationReason: null,
+      customer: { name: 'Ravi Kumar', phone: '+919876500000' },
+      _count: { lines: 0 },
+      order: {
+        shipments: [{ internalTrackingNumber: 'NW-26-000123' }],
+        quote: { destCity: 'Dubai', destCountry: 'United Arab Emirates' },
+      },
+      ...overrides,
+    });
+
+    it('adds up the issued invoices in the window and leaves cancelled ones out', async () => {
+      prisma.invoice.findMany.mockResolvedValue([
+        row({ id: 'a' }),
+        row({
+          id: 'b',
+          kind: 'CUSTOM',
+          orderId: null,
+          order: null,
+          customLineDescription: 'Re-delivery attempt',
+          taxableValue: 500.5,
+          cgstAmount: 45.05,
+          sgstAmount: 45.04,
+          totalTax: 90.09,
+          totalAmount: 590.59,
+        }),
+        row({ id: 'c', status: 'CANCELLED', totalAmount: 9999 }),
+      ]);
+
+      const out = await service.statement('cust-1', '2026-11-01', '2026-11-30');
+
+      // The window is India time: midnight IST on the 1st to midnight IST after the 30th.
+      expect(prisma.invoice.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            customerId: 'cust-1',
+            invoiceDate: {
+              gte: new Date('2026-10-31T18:30:00.000Z'),
+              lt: new Date('2026-11-30T18:30:00.000Z'),
+            },
+          },
+        }),
+      );
+      expect(out.period).toEqual({ kind: 'Monthly', label: 'November 2026' });
+      expect(out.invoices.map((i) => i.id)).toEqual(['a', 'b']);
+      expect(out.cancelledCount).toBe(1);
+      expect(out.totals).toEqual(
+        expect.objectContaining({
+          taxableValue: 1500.5,
+          cgstAmount: 135.05,
+          sgstAmount: 135.04,
+          totalTax: 270.09,
+          totalAmount: 1770.59,
+        }),
+      );
+      expect(out.invoices[0].description).toBe(
+        'Shipment NW-26-000123 to Dubai, United Arab Emirates',
+      );
+      expect(out.invoices[1].description).toBe('Re-delivery attempt');
+    });
+
+    it('refuses a window that ends before it starts', async () => {
+      await expect(
+        service.statement('cust-1', '2026-11-30', '2026-11-01'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('404s for a customer that does not exist', async () => {
+      prisma.customer.findUnique.mockResolvedValue(null);
+      await expect(
+        service.statement('nobody', '2026-11-01', '2026-11-30'),
+      ).rejects.toThrow(/not found/);
+    });
+  });
+
+  describe('box details on a custom invoice', () => {
+    beforeEach(() => {
+      // issueCustom reads the GST rate from config; unset means the 18% default.
+      (config as unknown as { get: jest.Mock }).get = jest
+        .fn()
+        .mockReturnValue(undefined);
+    });
+
+    it('stores the boxes, prints them as contents, and bills only the amount given', async () => {
+      await service.issueCustom(
+        {
+          customerId: 'cust-1',
+          grossAmount: 1180,
+          description: 'Packaging and handling',
+          boxes: [
+            {
+              weightKg: 21.8,
+              dimensions: '61*42*24',
+              items: [
+                {
+                  description: 'Steel masala box sets',
+                  quantity: 2,
+                  rate: 850,
+                },
+                { description: '', quantity: 0, rate: 0 },
+              ],
+            },
+          ],
+        },
+        'admin-1',
+      );
+
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.totalAmount).toBe(1180);
+      expect(data.customBoxes).toEqual([
+        {
+          weightKg: 21.8,
+          dimensions: '61*42*24',
+          items: [
+            { description: 'Steel masala box sets', quantity: 2, rate: 850 },
+          ],
+        },
+      ]);
+      expect(invoicePdf.render.mock.calls[0][1].boxes).toEqual(
+        data.customBoxes,
+      );
+    });
+
+    it('needs no admin when a customer cancellation bills the fee, and writes no audit row', async () => {
+      await service.issueCustom(
+        {
+          customerId: 'cust-1',
+          grossAmount: 500,
+          description: 'Cancellation charge for order abcd1234',
+        },
+        null,
+      );
+      expect(
+        prisma.invoice.create.mock.calls[0][0].data.issuedByAdminId,
+      ).toBeNull();
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an amount added at the door', () => {
+    it('is billed on the order invoice, taxed at the supply rate, with the contents listed', async () => {
+      prisma.order.findUnique.mockResolvedValue(
+        makeOrder({
+          pickupRequest: {
+            pickupState: 'Telangana',
+            verifiedTaxableSubtotal: 600,
+            verifiedGstAmount: 108,
+            verifiedNationwideCut: 100,
+            verifiedPrice: 808,
+            verifiedWeightKg: 2,
+            estimatedWeightKg: 2,
+            verifiedPackages: [
+              { weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 10 },
+            ],
+            doorDiscountAmount: null,
+            doorSurchargeAmount: 118,
+            doorSurchargeReason: 'Extra carton',
+          },
+          quote: {
+            ...makeOrder().quote,
+            items: [{ description: 'Pickles', quantity: 3, unitValue: 240 }],
+            packages: null,
+          },
+          discountAmount: null,
+          coupon: null,
+        }),
+      );
+
+      await service.generateForOrder('order-1', 'admin-1');
+
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      // 118 at 18% inclusive is 100 taxable + 18 tax, on top of 600 + 108 + 100.
+      expect(data.taxableValue).toBe(700);
+      expect(data.totalTax).toBe(126);
+      expect(data.nonTaxableCharges).toBe(100);
+      expect(data.totalAmount).toBe(926);
+
+      const extras = invoicePdf.render.mock.calls[0][1];
+      // The consignee from the quote, beside Billed to.
+      expect(extras.consignee).toEqual(
+        expect.objectContaining({ country: 'United Arab Emirates' }),
+      );
+      expect(extras.addedAtDoor).toEqual({
+        amount: 118,
+        reason: 'Extra carton',
+      });
+      expect(extras.boxes).toEqual([
+        {
+          weightKg: 2,
+          dimensions: '30*20*10',
+          items: [{ description: 'Pickles', quantity: 3, rate: 240 }],
+        },
+      ]);
+    });
+  });
 });

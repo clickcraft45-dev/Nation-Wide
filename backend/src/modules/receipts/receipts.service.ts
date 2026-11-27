@@ -254,6 +254,11 @@ export class ReceiptsService {
         'A cancelled invoice cannot have a payment receipted against it',
       );
     }
+    if (!invoice.customerId) {
+      throw new BadRequestException(
+        "This customer's account was deleted, so a payment cannot be receipted to it",
+      );
+    }
 
     const settings = await this.companySettings.get();
     const receipt = await this.create({

@@ -106,10 +106,11 @@ export function PickupCard({ pickup }: { pickup: PickupRequestDto }) {
   const router = useRouter();
   const weight = pickup.verifiedWeightKg ?? pickup.estimatedWeightKg;
   const amount = pickup.verifiedPrice ?? pickup.estimatedPrice;
-  // What the customer actually pays after the coupon and any door discount. Unpriced pickups
-  // (amount 0) have nothing to discount yet.
+  // What the customer actually pays after the coupon, any door discount and any amount added at
+  // the door. Unpriced pickups (amount 0) have nothing to adjust yet.
   const payable = amount > 0 ? pickup.payableAmount : amount;
-  const saved = amount > 0 ? Math.max(0, amount - payable) : 0;
+  const saved = amount > 0 ? (pickup.discountAmount ?? 0) + (pickup.doorDiscount?.amount ?? 0) : 0;
+  const added = amount > 0 ? (pickup.doorSurcharge?.amount ?? 0) : 0;
   const href = `/partner/pickups/${pickup.id}`;
   const pending = pendingStep(pickup);
   const calendarUrl = googleCalendarUrl(pickup);
@@ -208,7 +209,7 @@ export function PickupCard({ pickup }: { pickup: PickupRequestDto }) {
           {shipmentLabel(pickup.shipmentType)} · {weight}kg
         </p>
         <div className="text-right">
-          {saved > 0 && (
+          {(saved > 0 || added > 0) && (
             <p className="text-xs text-muted-foreground line-through">
               {pickup.currency} {Math.round(amount).toLocaleString("en-IN")}
             </p>
@@ -227,6 +228,11 @@ export function PickupCard({ pickup }: { pickup: PickupRequestDto }) {
             .filter(Boolean)
             .join(" + ")}
           : saved ₹{Math.round(saved).toLocaleString("en-IN")}
+        </p>
+      )}
+      {added > 0 && (
+        <p className="mt-1 text-right text-xs font-medium text-foreground">
+          Added at pickup: +₹{Math.round(added).toLocaleString("en-IN")}
         </p>
       )}
     </div>

@@ -63,6 +63,18 @@ export function toOrderDto(order: OrderWithShipments): OrderDto {
         order.pickupRequest?.pickupState,
       ),
     destination: placeLabel(order.quote?.destCity, order.quote?.destCountry),
+    consignee: order.quote
+      ? {
+          name: order.quote.destName,
+          phone: order.quote.destPhone,
+          addressLine1: order.quote.destAddressLine1,
+          addressLine2: order.quote.destAddressLine2,
+          city: order.quote.destCity,
+          state: order.quote.destState,
+          postalCode: order.quote.destPostalCode,
+          country: order.quote.destCountry,
+        }
+      : null,
     shipments: order.shipments.map((s) => ({
       id: s.id,
       internalTrackingNumber: s.internalTrackingNumber,

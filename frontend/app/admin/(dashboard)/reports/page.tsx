@@ -14,6 +14,8 @@ import { KpiCard } from "@/components/dashboard/kpi-card";
 import { TrendAreaChart } from "@/components/ui/trend-area-chart";
 import { PeriodBarChart } from "@/components/analytics/period-bar-chart";
 import { RankedBars } from "@/components/analytics/ranked-bars";
+import { InvoiceStatementPanel } from "@/components/analytics/invoice-statement-panel";
+import { TabSlider } from "@/components/ui/tab-slider";
 import {
   DateRangeControl,
   inr,
@@ -39,7 +41,10 @@ const BUCKET_WORD = { day: "day", week: "week", month: "month" } as const;
 const pct = (part: number, whole: number) =>
   whole > 0 ? `${Math.round((part / whole) * 1000) / 10}%` : "No data";
 
+type ReportTab = "overview" | "statements";
+
 export default function AdminReportsPage() {
+  const [tab, setTab] = useState<ReportTab>("overview");
   const [from, setFrom] = useState(() => addDaysIso(todayIso(), -29));
   const [to, setTo] = useState(todayIso);
   const [data, setData] = useState<AnalyticsDto | null>(null);
@@ -91,15 +96,48 @@ export default function AdminReportsPage() {
     URL.revokeObjectURL(url);
   }
 
+  const tabs = (
+    <TabSlider
+      ariaLabel="Report"
+      value={tab}
+      onChange={setTab}
+      tabs={[
+        { value: "overview", label: "Overview" },
+        { value: "statements", label: "Invoice statements" },
+      ]}
+    />
+  );
+
+  // A customer's invoices added up for a month, quarter, year or any dates.
+  if (tab === "statements") {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-foreground">Reports</h1>
+            <p className="text-sm text-muted-foreground">
+              One customer&apos;s GST invoices for a month, a quarter, a financial year or any dates, added up.
+            </p>
+          </div>
+          {tabs}
+        </div>
+        <InvoiceStatementPanel />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="space-y-4">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Reports</h1>
-          <p className="text-sm text-muted-foreground">
-            {formatIsoLong(from)} to {formatIsoLong(to)}, by {word}. Changes compare with the period
-            just before, of the same length.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold text-foreground">Reports</h1>
+            <p className="text-sm text-muted-foreground">
+              {formatIsoLong(from)} to {formatIsoLong(to)}, by {word}. Changes compare with the period
+              just before, of the same length.
+            </p>
+          </div>
+          {tabs}
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <DateRangeControl

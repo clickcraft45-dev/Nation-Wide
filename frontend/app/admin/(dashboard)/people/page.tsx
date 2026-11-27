@@ -23,6 +23,7 @@ import { EmptyState, ErrorState } from "@/components/ui/page-state";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ForceDeleteDialog } from "@/components/people/force-delete-dialog";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/state/auth-context";
 import { AdminUserDialog } from "@/components/admin-users/admin-user-dialog";
@@ -331,6 +332,23 @@ export default function AdminPeoplePage() {
                           </Button>
                         }
                       />
+                      {/* Erases the account and its activity; what they handled stays. */}
+                      <ForceDeleteDialog
+                        kind="staff"
+                        id={u.id}
+                        onDeleted={() => setStaff((prev) => prev.filter((x) => x.id !== u.id))}
+                        trigger={
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="text-danger"
+                            disabled={isSelf || superLocked}
+                            title={lockedReason}
+                          >
+                            Force delete
+                          </Button>
+                        }
+                      />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -385,6 +403,17 @@ export default function AdminPeoplePage() {
                       trigger={
                         <Button variant="secondary" size="sm">
                           Delete
+                        </Button>
+                      }
+                    />
+                    {/* Erases the account and everything on it except GST invoices. */}
+                    <ForceDeleteDialog
+                      kind="customer"
+                      id={c.id}
+                      onDeleted={() => setCustomers((prev) => prev.filter((x) => x.id !== c.id))}
+                      trigger={
+                        <Button variant="secondary" size="sm" className="text-danger">
+                          Force delete
                         </Button>
                       }
                     />

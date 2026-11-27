@@ -1,8 +1,10 @@
 import {
+  addInclusiveCharge,
   BREAKDOWN_SOURCES,
   formatInvoiceNumber,
   indianFinancialYear,
   resolveChargedBreakdown,
+  round2,
   splitGst,
 } from './gst';
 
@@ -204,5 +206,36 @@ describe('every breakdown reconciles', () => {
       r.totalAmount,
       10,
     );
+  });
+});
+
+describe('addInclusiveCharge', () => {
+  const base = {
+    taxableValue: 2000,
+    gstAmount: 360,
+    nonTaxableCharges: 195,
+    totalAmount: 2555,
+    source: 'PICKUP_VERIFICATION' as const,
+  };
+
+  it('taxes an amount added at the door at the rate the supply was taxed at', () => {
+    const out = addInclusiveCharge(base, 236, 18);
+    // 236 at 18% inclusive is 200 taxable + 36 tax.
+    expect(out.taxableValue).toBe(2200);
+    expect(out.gstAmount).toBe(396);
+    expect(out.nonTaxableCharges).toBe(195);
+    expect(out.totalAmount).toBe(2791);
+  });
+
+  it('lands exactly on the total even when the split does not divide evenly', () => {
+    const out = addInclusiveCharge(base, 100, 18);
+    expect(
+      round2(out.taxableValue + out.gstAmount + out.nonTaxableCharges),
+    ).toBe(2655);
+  });
+
+  it('leaves the breakdown alone when nothing was added', () => {
+    expect(addInclusiveCharge(base, null, 18)).toBe(base);
+    expect(addInclusiveCharge(base, 0, 18)).toBe(base);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, PackagePlus, Plus, ScrollText, Trash2 } from "lucide-react";
+import { Download, ScrollText } from "lucide-react";
 import {
   customsInvoiceDefaultDeclaration,
   CUSTOMS_INVOICE_DEFAULT_TERMS,
@@ -15,22 +15,19 @@ import { DateField } from "@/components/ui/date-field";
 import { todayIso } from "@/components/ui/calendar";
 import { useToast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/utils/download-blob";
+import {
+  BoxesEditor,
+  boxNum as num,
+  boxesValue,
+  boxesWeight,
+  emptyBox,
+  inr2 as inr,
+  toBoxesPayload,
+  type BoxForm,
+} from "@/components/invoices/boxes-editor";
 
 const TEXTAREA =
   "glass-field w-full rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-type ItemForm = { description: string; quantity: string; rate: string };
-type BoxForm = { weightKg: string; dimensions: string; items: ItemForm[] };
-
-const emptyItem = (): ItemForm => ({ description: "", quantity: "", rate: "" });
-const emptyBox = (): BoxForm => ({ weightKg: "", dimensions: "", items: [emptyItem()] });
-
-const num = (v: string) => {
-  const n = Number(v.replace(/,/g, ""));
-  return Number.isFinite(n) ? n : 0;
-};
-const inr = (n: number) =>
-  n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** A labelled text input, laid out the same everywhere in this form. */
 function Field({
@@ -100,22 +97,8 @@ export function CustomsInvoiceBuilder() {
   const [boxes, setBoxes] = useState<BoxForm[]>([emptyBox()]);
 
   const destination = consigneeCountry.trim();
-  const boxWeight = boxes.reduce((sum, b) => sum + num(b.weightKg), 0);
-  const grandTotal = boxes.reduce(
-    (sum, b) => sum + b.items.reduce((s, i) => s + num(i.quantity) * num(i.rate), 0),
-    0,
-  );
-
-  const patchBox = (b: number, patch: Partial<BoxForm>) =>
-    setBoxes((all) => all.map((box, i) => (i === b ? { ...box, ...patch } : box)));
-  const patchItem = (b: number, it: number, patch: Partial<ItemForm>) =>
-    setBoxes((all) =>
-      all.map((box, i) =>
-        i === b
-          ? { ...box, items: box.items.map((item, j) => (j === it ? { ...item, ...patch } : item)) }
-          : box,
-      ),
-    );
+  const boxWeight = boxesWeight(boxes);
+  const grandTotal = boxesValue(boxes);
 
   function validate(): string | null {
     if (consignorName.trim().length < 2) return "Enter the consignor's name.";
@@ -156,17 +139,7 @@ export function CustomsInvoiceBuilder() {
       portOfDischarge: portOfDischarge.trim() || null,
       finalDestination: destination,
       totalWeightKg: totalWeight.trim() ? num(totalWeight) : null,
-      boxes: boxes.map((box) => ({
-        weightKg: num(box.weightKg),
-        dimensions: box.dimensions.trim() || null,
-        items: box.items
-          .filter((i) => i.description.trim())
-          .map((i) => ({
-            description: i.description.trim(),
-            quantity: num(i.quantity),
-            rate: num(i.rate),
-          })),
-      })),
+      boxes: toBoxesPayload(boxes),
       declaration: declaration.trim() || null,
     };
 
@@ -266,106 +239,7 @@ export function CustomsInvoiceBuilder() {
           </div>
         </fieldset>
 
-        <div className="space-y-4">
-          {boxes.map((box, b) => (
-            <fieldset key={b} className="glass-field space-y-3 rounded-xl p-3">
-              <div className="flex items-center justify-between gap-2">
-                <legend className="text-sm font-semibold text-foreground">Box {b + 1}</legend>
-                {boxes.length > 1 && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={`Remove box ${b + 1}`}
-                    onClick={() => setBoxes((all) => all.filter((_, i) => i !== b))}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                    Remove box
-                  </Button>
-                )}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  id={`ci-b${b}-wt`}
-                  label="Weight, kg"
-                  inputMode="decimal"
-                  value={box.weightKg}
-                  onChange={(v) => patchBox(b, { weightKg: v })}
-                  placeholder="21.8"
-                />
-                <Field
-                  id={`ci-b${b}-dim`}
-                  label="Size, cm (L*W*H)"
-                  value={box.dimensions}
-                  onChange={(v) => patchBox(b, { dimensions: v })}
-                  placeholder="61*42*24"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="hidden grid-cols-[1fr_5rem_6rem_6rem_2.75rem] gap-2 text-xs font-medium text-muted-foreground sm:grid">
-                  <span>Description of goods</span>
-                  <span>Quantity</span>
-                  <span>Rate, ₹</span>
-                  <span className="text-right">Value, ₹</span>
-                  <span />
-                </div>
-                {box.items.map((item, it) => (
-                  <div
-                    key={it}
-                    className="grid grid-cols-[1fr_1fr_1fr] gap-2 sm:grid-cols-[1fr_5rem_6rem_6rem_2.75rem] sm:items-center"
-                  >
-                    <Input
-                      aria-label={`Box ${b + 1} item ${it + 1} description`}
-                      className="col-span-3 sm:col-span-1"
-                      placeholder="Steel masala box sets"
-                      value={item.description}
-                      onChange={(e) => patchItem(b, it, { description: e.target.value })}
-                    />
-                    <Input
-                      aria-label={`Box ${b + 1} item ${it + 1} quantity`}
-                      inputMode="decimal"
-                      placeholder="Qty"
-                      value={item.quantity}
-                      onChange={(e) => patchItem(b, it, { quantity: e.target.value })}
-                    />
-                    <Input
-                      aria-label={`Box ${b + 1} item ${it + 1} rate`}
-                      inputMode="decimal"
-                      placeholder="Rate"
-                      value={item.rate}
-                      onChange={(e) => patchItem(b, it, { rate: e.target.value })}
-                    />
-                    <span className="self-center text-right text-sm tabular-nums text-foreground">
-                      {inr(num(item.quantity) * num(item.rate))}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="col-span-3 sm:col-span-1 sm:h-11 sm:w-11 sm:p-0"
-                      aria-label={`Remove box ${b + 1} item ${it + 1}`}
-                      disabled={box.items.length === 1}
-                      onClick={() => patchBox(b, { items: box.items.filter((_, j) => j !== it) })}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => patchBox(b, { items: [...box.items, emptyItem()] })}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden />
-                  Add item
-                </Button>
-              </div>
-            </fieldset>
-          ))}
-          <Button variant="secondary" onClick={() => setBoxes((all) => [...all, emptyBox()])}>
-            <PackagePlus className="h-4 w-4" aria-hidden />
-            Add box
-          </Button>
-        </div>
+        <BoxesEditor idPrefix="ci" boxes={boxes} onChange={setBoxes} />
 
         <div className="space-y-1">
           <Label htmlFor="ci-decl">Declaration (optional)</Label>

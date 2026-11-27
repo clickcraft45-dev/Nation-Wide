@@ -216,3 +216,30 @@ export function resolveChargedBreakdown(
 
   return null;
 }
+
+/**
+ * Adds a GST-inclusive charge on top of a breakdown: the amount the pickup partner added at the
+ * door. It is more of the same supply, so it is taxed at the rate the supply was taxed at (the
+ * breakdown's own effective rate), falling back to `fallbackGstPercent` only when the breakdown
+ * has no taxable value to read a rate from. Taxable part back-derived, tax as the remainder, so
+ * the added rupees land exactly on the total.
+ */
+export function addInclusiveCharge<T extends ChargedBreakdown>(
+  breakdown: T,
+  grossAmount: number | null | undefined,
+  fallbackGstPercent: number,
+): T {
+  const gross = round2(grossAmount ?? 0);
+  if (gross <= 0) return breakdown;
+  const rate =
+    breakdown.taxableValue > 0
+      ? breakdown.gstAmount / breakdown.taxableValue
+      : fallbackGstPercent / 100;
+  const taxable = round2(gross / (1 + rate));
+  return {
+    ...breakdown,
+    taxableValue: round2(breakdown.taxableValue + taxable),
+    gstAmount: round2(breakdown.gstAmount + (gross - taxable)),
+    totalAmount: round2(breakdown.totalAmount + gross),
+  };
+}

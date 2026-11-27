@@ -177,6 +177,15 @@ export function ShipmentCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 
+  // A saved consignee picked from the list or typed in full: their address, country and the
+  // goods last sent to them come back, still editable.
+  const pickRecipient = (r: SavedRecipientDto) =>
+    onChange({
+      recipient: recipientFrom(r),
+      destinationCountry: r.country,
+      ...(r.lastItems?.length ? { items: itemsFrom(r.lastItems) } : {}),
+    });
+
   const forCountry = recipients.filter(
     (r) => !draft.destinationCountry || r.country === draft.destinationCountry,
   );
@@ -221,14 +230,7 @@ export function ShipmentCard({
               <SavedRecipients
                 id={`saved-recipient-${draft.key}`}
                 recipients={forCountry.length > 0 ? forCountry : recipients}
-                onPick={(r) =>
-                  onChange({
-                    recipient: recipientFrom(r),
-                    destinationCountry: r.country,
-                    // Their usual goods come back with the address; still editable.
-                    ...(r.lastItems?.length ? { items: itemsFrom(r.lastItems) } : {}),
-                  })
-                }
+                onPick={pickRecipient}
               />
             )}
             <div className="space-y-1.5">
@@ -263,6 +265,9 @@ export function ShipmentCard({
               isIndia={draft.destinationCountry === "India"}
               country={draft.destinationCountry}
               idPrefix={`recipient-${draft.key}`}
+              // Typing a saved consignee's name or phone fills their details, as picking them does.
+              saved={forCountry.length > 0 ? forCountry : recipients}
+              onPickSaved={pickRecipient}
             />
           )}
         </Section>

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ShippingProvider } from './interfaces/shipping-provider.interface';
 import { StubShippingProviderAdapter } from './adapters/stub/stub-shipping-provider.adapter';
 import { ICLShippingProviderAdapter } from './adapters/icl/icl-shipping-provider.adapter';
+import { ManualShippingProviderAdapter } from './adapters/manual/manual-shipping-provider.adapter';
 
 /**
  * Resolves a shipping_providers.adapter_class value to the concrete adapter instance that
@@ -15,9 +16,14 @@ export class ProviderAdapterRegistry {
   constructor(
     stubAdapter: StubShippingProviderAdapter,
     iclAdapter: ICLShippingProviderAdapter,
+    manualAdapter: ManualShippingProviderAdapter,
   ) {
     this.adaptersByClassName.set('StubShippingProviderAdapter', stubAdapter);
     this.adaptersByClassName.set('ICLShippingProviderAdapter', iclAdapter);
+    this.adaptersByClassName.set(
+      'ManualShippingProviderAdapter',
+      manualAdapter,
+    );
   }
 
   resolve(adapterClass: string): ShippingProvider {

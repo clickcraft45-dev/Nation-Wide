@@ -33,6 +33,7 @@ import {
   Globe,
   FileText,
   FileClock,
+  Barcode,
 } from "lucide-react";
 import type { Role } from "@nationwide/shared-types";
 
@@ -77,6 +78,8 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     label: "Operations",
     items: [
       { label: "Orders", href: "/admin/orders", icon: Package },
+      // AWB entry with each provider; ADMIN-only, like AwbBookingController (a booking is billed).
+      { label: "AWB", href: "/admin/awb", icon: Barcode, roles: ["ADMIN"] },
       { label: "Pickup Assignments", href: "/admin/pickup-assignments", icon: Inbox },
       { label: "Pickup Requests", href: "/admin/pickup-requests", icon: ClipboardList },
       { label: "Warehouse Drop-offs", href: "/admin/warehouse-dropoffs", icon: Warehouse },

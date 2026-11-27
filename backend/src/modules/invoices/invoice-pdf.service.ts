@@ -7,7 +7,11 @@ import {
   type InvoiceExtras,
 } from './templates/tax-invoice-template';
 import { renderCustomsInvoice } from './templates/customs-invoice-template';
-import type { CustomsInvoiceDto } from '@nationwide/shared-types';
+import { renderInvoiceStatement } from './templates/invoice-statement-template';
+import type {
+  CustomsInvoiceDto,
+  InvoiceStatementDto,
+} from '@nationwide/shared-types';
 
 @Injectable()
 export class InvoicePdfService {
@@ -35,6 +39,25 @@ export class InvoicePdfService {
     const document = await renderTaxInvoice(
       invoice,
       extras,
+      logoBuffer,
+      branding,
+    );
+    return renderToBuffer(document as Parameters<typeof renderToBuffer>[0]);
+  }
+
+  /** A customer's statement of invoices for a period. Rendered on demand, never stored. */
+  async renderStatement(
+    statement: InvoiceStatementDto,
+    supplier: { name: string; gstin: string | null; address: string | null },
+    branding: InvoiceBranding,
+  ): Promise<Buffer> {
+    const logoBuffer = branding.logoPath
+      ? await this.storage.get(branding.logoPath).catch(() => undefined)
+      : undefined;
+    const { renderToBuffer } = await import('@react-pdf/renderer');
+    const document = await renderInvoiceStatement(
+      statement,
+      supplier,
       logoBuffer,
       branding,
     );

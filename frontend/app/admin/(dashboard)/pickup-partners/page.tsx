@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ForceDeleteDialog } from "@/components/people/force-delete-dialog";
 import { PickupPartnerDialog } from "@/components/pickup-partners/pickup-partner-dialog";
 
 export default function AdminPickupPartnersPage() {
@@ -135,6 +136,17 @@ export default function AdminPickupPartnersPage() {
                       trigger={
                         <Button variant="secondary" size="sm" aria-label={`Delete ${p.name ?? p.email}`}>
                           <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                        </Button>
+                      }
+                    />
+                    {/* Their pickups in progress go back to the queue; completed ones stay. */}
+                    <ForceDeleteDialog
+                      kind="staff"
+                      id={p.id}
+                      onDeleted={() => setPartners((prev) => prev.filter((x) => x.id !== p.id))}
+                      trigger={
+                        <Button variant="secondary" size="sm" className="text-danger">
+                          Force delete
                         </Button>
                       }
                     />

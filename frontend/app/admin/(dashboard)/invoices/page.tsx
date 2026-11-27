@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Download, FileText, MessageCircle, ReceiptIndianRupee } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Download, FileText, FileX2, MessageCircle, Plus, ReceiptIndianRupee } from "lucide-react";
 import type {
+  CancellationReceiptDto,
+  CancellationReceiptListDto,
   ConsolidatedOrderCandidateDto,
   CustomerDto,
   InvoiceBatchResultDto,
@@ -35,6 +37,26 @@ import { useToast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/utils/download-blob";
 import { CustomsInvoiceBuilder } from "@/components/invoices/customs-invoice-builder";
 import { CompanySettingsDialog } from "@/components/pricing/company-settings-dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { NativeSelect } from "@/components/ui/select";
+import { DateField } from "@/components/ui/date-field";
+import { addDaysIso, todayIso } from "@/components/ui/calendar";
+import { Pagination } from "@/components/ui/pagination";
+import { Badge } from "@/components/ui/badge";
+import { splitPeriod, yearOptions } from "@/components/analytics/statement-periods";
+
+const PAGE_SIZE = 50;
+
+type InvoiceRange = "all" | "year" | "custom";
+import {
+  BoxesEditor,
+  boxesValue,
+  boxesWeight,
+  emptyBox,
+  inr2,
+  toBoxesPayload,
+  type BoxForm,
+} from "@/components/invoices/boxes-editor";
 
 function money(value: number): string {
   return `₹${value.toFixed(2)}`;
@@ -67,6 +89,30 @@ export default function AdminInvoicesPage() {
   // The server's rejection, split per field, so it lands under the input that caused it instead
   // of arriving as one red paragraph listing every broken rule at once.
   const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+  // The boxes and what is in each, printed on the invoice as its contents. Empty means none.
+  const [customBoxes, setCustomBoxes] = useState<BoxForm[]>([]);
+
+  // Receipts for cancelled orders: what was paid, the fee, and what goes back.
+  const [cancellations, setCancellations] = useState<CancellationReceiptListDto>({
+    items: [],
+    missingCount: 0,
+  });
+  const [isIssuingMissing, setIsIssuingMissing] = useState(false);
+
+  // Which invoices the list shows: everything, one financial year, or any dates.
+  const years = useMemo(() => yearOptions(todayIso()), []);
+  const [range, setRange] = useState<InvoiceRange>("all");
+  const [yearValue, setYearValue] = useState(years[0].value);
+  const [customFrom, setCustomFrom] = useState(() => addDaysIso(todayIso(), -29));
+  const [customTo, setCustomTo] = useState(todayIso);
+  const [page, setPage] = useState(1);
+  const [invoiceTotal, setInvoiceTotal] = useState(0);
+  const [isListLoading, setIsListLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [listAttempt, setListAttempt] = useState(0);
+  const period =
+    range === "year" ? splitPeriod(yearValue) : range === "custom" ? { from: customFrom, to: customTo } : null;
+  const rangeProblem = range === "custom" && customFrom > customTo ? "The start date is after the end date." : null;
 
   const { showToast } = useToast();
 
@@ -75,11 +121,15 @@ export default function AdminInvoicesPage() {
     setError(null);
     Promise.all([
       apiClient.get<CustomerDto[]>("/customers"),
-      apiClient.get<InvoiceListDto>("/admin/invoices"),
+      // Its own catch: the invoices are the page, and a failed side list must not blank it.
+      apiClient
+        .get<CancellationReceiptListDto>("/admin/cancellation-receipts")
+        .catch(() => ({ items: [], missingCount: 0 })),
     ])
-      .then(([customersRes, invoicesRes]) => {
+      .then(([customersRes, cancellationsRes]) => {
         setCustomers(customersRes);
-        setInvoices(invoicesRes.items);
+        setCancellations(cancellationsRes);
+        setListAttempt((n) => n + 1);
       })
       .catch((err) => {
         setError(
@@ -94,6 +144,35 @@ export default function AdminInvoicesPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, []);
+
+  // The issued invoices for the chosen window and page. Dates are India time, both inclusive.
+  const windowFrom = period?.from ?? "";
+  const windowTo = period?.to ?? "";
+  useEffect(() => {
+    if (rangeProblem) return;
+    let cancelled = false;
+    const params = new URLSearchParams({ skip: String((page - 1) * PAGE_SIZE), take: String(PAGE_SIZE) });
+    if (windowFrom && windowTo) {
+      params.set("from", new Date(`${windowFrom}T00:00:00+05:30`).toISOString());
+      params.set("to", new Date(`${windowTo}T23:59:59.999+05:30`).toISOString());
+    }
+    // A fetch keyed on the filter and page, not a subscription to external state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsListLoading(true);
+    setListError(null);
+    apiClient
+      .get<InvoiceListDto>(`/admin/invoices?${params.toString()}`)
+      .then((res) => {
+        if (cancelled) return;
+        setInvoices(res.items);
+        setInvoiceTotal(res.total);
+      })
+      .catch((err) => !cancelled && setListError(errorMessage(err, "Failed to load invoices.")))
+      .finally(() => !cancelled && setIsListLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [windowFrom, windowTo, page, rangeProblem, listAttempt]);
 
   function toggle(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -191,6 +270,7 @@ export default function AdminInvoicesPage() {
         grossAmount: hasLines ? undefined : grossAmount,
         description: customDescription.trim() || undefined,
         lines: hasLines ? customLines.map(toCustomInvoiceLine) : undefined,
+        boxes: customBoxes.length > 0 ? toBoxesPayload(customBoxes) : undefined,
         placeOfSupplyState: customPlaceOfSupply.trim() || undefined,
       });
       showToast({ variant: "success", title: `Issued ${invoice.invoiceNumber}` });
@@ -198,6 +278,7 @@ export default function AdminInvoicesPage() {
       setCustomDescription("");
       setCustomPlaceOfSupply("");
       setCustomLines([]);
+      setCustomBoxes([]);
       setCustomErrors({});
       load();
     } catch (err) {
@@ -213,6 +294,40 @@ export default function AdminInvoicesPage() {
       }
     } finally {
       setIsWorking(false);
+    }
+  }
+
+  async function issueMissingCancellations() {
+    setIsIssuingMissing(true);
+    try {
+      const result = await apiClient.post<{ issued: number; failed: number }>(
+        "/admin/cancellation-receipts/issue-missing",
+        {},
+      );
+      showToast({
+        variant: result.failed ? "error" : "success",
+        title: `${result.issued} cancellation receipt${result.issued === 1 ? "" : "s"} issued${
+          result.failed ? `, ${result.failed} failed` : ""
+        }`,
+      });
+      load();
+    } catch (err) {
+      showToast({ variant: "error", title: errorMessage(err, "Couldn't issue the receipts.") });
+    } finally {
+      setIsIssuingMissing(false);
+    }
+  }
+
+  async function downloadCancellation(receipt: CancellationReceiptDto) {
+    setDownloadingId(receipt.id);
+    try {
+      const { blob } = await apiClient.getBlob(`/admin/cancellation-receipts/${receipt.id}/pdf`);
+      if (blob.size === 0) throw new ApiError(500, "Empty PDF body");
+      downloadBlob(blob, `${receipt.receiptNumber.replace(/\//g, "-")}.pdf`);
+    } catch (err) {
+      showToast({ variant: "error", title: errorMessage(err, "Could not download that receipt.") });
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -268,7 +383,7 @@ export default function AdminInvoicesPage() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Issued records</p>
-              <p className="text-lg font-semibold tabular-nums text-foreground">{invoices.length}</p>
+              <p className="text-lg font-semibold tabular-nums text-foreground">{invoiceTotal}</p>
             </div>
           </div>
           <CompanySettingsDialog trigger={<Button variant="secondary" size="sm">Document brand</Button>} />
@@ -414,6 +529,46 @@ export default function AdminInvoicesPage() {
             )}
           </div>
 
+          {/* What is being shipped, box by box, the same way the customs invoice takes it. Printed
+              on the GST invoice as its contents list; the amount billed stays the one above. */}
+          <div className="space-y-2">
+            <span className="block text-xs font-medium text-muted-foreground">
+              Box details (optional)
+            </span>
+            {customBoxes.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => setCustomBoxes([emptyBox()])}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                Add boxes and their contents
+              </button>
+            ) : (
+              <>
+                <BoxesEditor
+                  idPrefix="gst-box"
+                  boxes={customBoxes}
+                  onChange={setCustomBoxes}
+                  minBoxes={0}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-primary/5 px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">
+                    {customBoxes.length} {customBoxes.length === 1 ? "box" : "boxes"} ·{" "}
+                    {boxesWeight(customBoxes).toFixed(2)} kg
+                  </span>
+                  <span className="font-semibold tabular-nums text-foreground">
+                    Declared value ₹{inr2(boxesValue(customBoxes))}
+                  </span>
+                </div>
+                <span className="block text-xs text-muted-foreground">
+                  Printed on the invoice as the shipment contents. The declared value is for
+                  reference and is not added to the amount billed.
+                </span>
+              </>
+            )}
+          </div>
+
           <label className="block space-y-1">
             <span className="text-xs font-medium text-muted-foreground">
               Place of supply (optional)
@@ -441,7 +596,10 @@ export default function AdminInvoicesPage() {
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle className="text-foreground">Issued invoices</CardTitle>
-            <p className="mt-0.5 text-xs text-muted-foreground">Download a clean PDF or send the selected invoices.</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Download a clean PDF or send the selected invoices.
+              {period && !rangeProblem ? ` ${invoiceTotal} in this period.` : ""}
+            </p>
           </div>
           <Button
             onClick={sendSelected}
@@ -452,11 +610,92 @@ export default function AdminInvoicesPage() {
             Send{selectedInvoiceIds.length ? ` ${selectedInvoiceIds.length}` : ""} on WhatsApp
           </Button>
         </CardHeader>
-        <CardContent>
-          {invoices.length === 0 ? (
+        <CardContent className="space-y-4">
+          {/* Every invoice, one financial year, or any dates. */}
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1">
+              <span className="block text-xs font-medium text-muted-foreground">Show</span>
+              <SegmentedControl
+                ariaLabel="Invoices to show"
+                value={range}
+                onChange={(v) => {
+                  setRange(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "year", label: "Financial year" },
+                  { value: "custom", label: "Custom dates" },
+                ]}
+              />
+            </div>
+            {range === "year" && (
+              <div className="w-44 space-y-1">
+                <label htmlFor="invoice-fy" className="block text-xs font-medium text-muted-foreground">
+                  Financial year
+                </label>
+                <NativeSelect
+                  id="invoice-fy"
+                  value={yearValue}
+                  onChange={(e) => {
+                    setYearValue(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  {years.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+            {range === "custom" && (
+              <>
+                <div className="w-44 space-y-1">
+                  <label htmlFor="invoice-from" className="block text-xs font-medium text-muted-foreground">
+                    From
+                  </label>
+                  <DateField
+                    id="invoice-from"
+                    title="Invoices from"
+                    value={customFrom}
+                    onChange={(v) => {
+                      setCustomFrom(v);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+                <div className="w-44 space-y-1">
+                  <label htmlFor="invoice-to" className="block text-xs font-medium text-muted-foreground">
+                    To
+                  </label>
+                  <DateField
+                    id="invoice-to"
+                    title="Invoices to"
+                    value={customTo}
+                    error={Boolean(rangeProblem)}
+                    onChange={(v) => {
+                      setCustomTo(v);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+                {rangeProblem && <p className="pb-2 text-xs text-danger">{rangeProblem}</p>}
+              </>
+            )}
+          </div>
+
+          {listError ? (
+            <ErrorState message={listError} onRetry={() => setListAttempt((n) => n + 1)} />
+          ) : isListLoading && invoices.length === 0 ? (
+            <TableSkeleton />
+          ) : invoices.length === 0 ? (
             <EmptyState
-              title="No invoices yet"
-              description="Generate invoices for a customer and date range above."
+              title={period ? "No invoices in this period" : "No invoices yet"}
+              description={
+                period ? "Pick another year or other dates." : "Invoices appear here as orders are paid or you issue them above."
+              }
             />
           ) : (
             <Table>
@@ -501,7 +740,15 @@ export default function AdminInvoicesPage() {
                         <span className="ml-2 text-xs font-medium text-danger">CANCELLED</span>
                       )}
                     </TableCell>
-                    <TableCell className="font-medium">{inv.customer?.name ?? inv.recipientName}</TableCell>
+                    <TableCell className="font-medium">
+                      {inv.customer?.name ?? inv.recipientName}
+                      {/* The customer was force-deleted; the invoice is kept as a tax record. */}
+                      {!inv.customerId && (
+                        <Badge variant="neutral" className="ml-2">
+                          Account deleted
+                        </Badge>
+                      )}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">{new Date(inv.invoiceDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</TableCell>
                     <TableCell>
                       {inv.placeOfSupplyState}
@@ -528,6 +775,110 @@ export default function AdminInvoicesPage() {
                         className="glass-interactive inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground disabled:opacity-50"
                       >
                         {downloadingId === inv.id ? (
+                          <Spinner size="sm" />
+                        ) : (
+                          <Download className="h-4 w-4" aria-hidden />
+                        )}
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <Pagination page={page} pageSize={PAGE_SIZE} total={invoiceTotal} onPageChange={setPage} />
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+          <div>
+            <CardTitle className="text-foreground">Cancellation receipts</CardTitle>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Issued when an order is cancelled: what was paid, the cancellation fee, and what goes
+              back to the customer. The fee itself is on its own GST invoice above.
+            </p>
+          </div>
+          {cancellations.missingCount > 0 && (
+            <Button
+              variant="secondary"
+              onClick={issueMissingCancellations}
+              isLoading={isIssuingMissing}
+              disabled={isIssuingMissing}
+            >
+              <FileX2 className="h-4 w-4" aria-hidden />
+              Issue {cancellations.missingCount} missing
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent>
+          {cancellations.items.length === 0 ? (
+            <EmptyState
+              title="No cancellation receipts yet"
+              description={
+                cancellations.missingCount > 0
+                  ? `${cancellations.missingCount} cancelled ${
+                      cancellations.missingCount === 1 ? "order has" : "orders have"
+                    } no receipt yet. Issue them with the button above.`
+                  : "One is issued each time an order is cancelled."
+              }
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Receipt</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Cancelled</TableHead>
+                  <TableHead className="text-right">Paid</TableHead>
+                  <TableHead className="text-right">Fee</TableHead>
+                  <TableHead className="text-right">Settlement</TableHead>
+                  <TableHead>Fee invoice</TableHead>
+                  <TableHead className="w-10" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cancellations.items.map((rc) => (
+                  <TableRow key={rc.id}>
+                    <TableCell>
+                      <p className="font-mono text-xs font-semibold text-foreground">{rc.receiptNumber}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{rc.orderReference}</p>
+                    </TableCell>
+                    <TableCell className="font-medium">{rc.customer?.name ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {new Date(rc.cancelledAt).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{money(rc.paidAmount)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(rc.cancellationFee)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {rc.refundDue > 0 ? (
+                        <>
+                          <span className="text-xs text-muted-foreground">Refund </span>
+                          <span className="font-semibold">{money(rc.refundDue)}</span>
+                        </>
+                      ) : rc.balanceDue > 0 ? (
+                        <>
+                          <span className="text-xs text-muted-foreground">Owes </span>
+                          <span className="font-semibold">{money(rc.balanceDue)}</span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Settled</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{rc.feeInvoiceNumber ?? "—"}</TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => downloadCancellation(rc)}
+                        disabled={downloadingId === rc.id}
+                        aria-label={`Download ${rc.receiptNumber}`}
+                        className="glass-interactive inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground disabled:opacity-50"
+                      >
+                        {downloadingId === rc.id ? (
                           <Spinner size="sm" />
                         ) : (
                           <Download className="h-4 w-4" aria-hidden />

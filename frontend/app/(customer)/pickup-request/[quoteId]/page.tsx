@@ -698,6 +698,12 @@ export default function PickupRequestPage() {
                 isIndia={quote.destination.country === "India"}
                 country={quote.destination.country}
                 idPrefix="recipient"
+                // Typing someone shipped to before fills their details and usual goods.
+                saved={savedRecipients}
+                onPickSaved={(r) => {
+                  setRecipient(recipientFrom(r));
+                  if (r.lastItems?.length) setItems(itemsFrom(r.lastItems));
+                }}
               />
             )}
           </CardContent>

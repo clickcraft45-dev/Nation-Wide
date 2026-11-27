@@ -55,7 +55,8 @@ import {
 import { PickupPhotos } from "@/components/shipment/photo-capture";
 import {
   AmountToCollect,
-  DoorDiscount,
+  ApproverPicker,
+  DoorAdjustment,
   PaymentMethodFields,
   describePayments,
   emptySplit,
@@ -791,7 +792,7 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
               {editingVerification && (
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-sm">
                   <p className="text-foreground">
-                    Changing the parcel details. Confirm again to re-price{pickup.doorDiscount ? "; the discount will need approving again" : ""}.
+                    Changing the parcel details. Confirm again to re-price{pickup.doorDiscount ? "; the discount will need approving again" : pickup.doorSurcharge ? "; the added amount will need approving again" : ""}.
                   </p>
                   <Button type="button" variant="ghost" size="lg" onClick={() => {
                       clearDraft(draftKey);
@@ -1119,12 +1120,23 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
                     Change boxes, contents or recipient
                   </Button>
 
-                  <DoorDiscount
-                    pickup={pickup}
-                    apiBase={api}
-                    approvers={dueApprovers}
-                    onChange={setPickup}
-                  />
+                  {/* Changing the price at the door, either way, each approved by an admin. */}
+                  <div className="space-y-2">
+                    <DoorAdjustment
+                      kind="discount"
+                      pickup={pickup}
+                      apiBase={api}
+                      approvers={dueApprovers}
+                      onChange={setPickup}
+                    />
+                    <DoorAdjustment
+                      kind="surcharge"
+                      pickup={pickup}
+                      apiBase={api}
+                      approvers={dueApprovers}
+                      onChange={setPickup}
+                    />
+                  </div>
 
                   <div>
                     <Label>Payment</Label>
@@ -1183,27 +1195,14 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
 
                   {needsApprover && (
                     <>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="due-approver">Approved by</Label>
-                        <select
-                          id="due-approver"
-                          value={dueApprovedByAdminId}
-                          onChange={(e) => setDueApprovedByAdminId(e.target.value)}
-                          aria-invalid={payTried && !dueApprovedByAdminId}
-                          className="h-11 w-full rounded-lg border border-border aria-invalid:border-danger bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <option value="">Select the admin who approved…</option>
-                          {dueApprovers.map((admin) => (
-                            <option key={admin.id} value={admin.id}>
-                              {admin.name}
-                            </option>
-                          ))}
-                        </select>
-                        <p className="text-xs text-muted-foreground">
-                          Ring an admin before taking a parcel without payment. Their name goes
-                          on the record.
-                        </p>
-                      </div>
+                      <ApproverPicker
+                        id="due-approver"
+                        approvers={dueApprovers}
+                        value={dueApprovedByAdminId}
+                        onChange={setDueApprovedByAdminId}
+                        invalid={payTried && !dueApprovedByAdminId}
+                        hint="Ring an admin before taking a parcel without payment. Their name goes on the record."
+                      />
                       <div className="space-y-1.5">
                         <Label htmlFor="due-note">Note (optional)</Label>
                         <Input
@@ -1297,7 +1296,7 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
                 label="Service"
                 value={shipmentLabel(pickup.verifiedShipmentType ?? pickup.shipmentType)}
               />
-              {pickup.payableAmount < (pickup.verifiedPrice ?? pickup.estimatedPrice) && (
+              {pickup.payableAmount !== (pickup.verifiedPrice ?? pickup.estimatedPrice) && (
                 <SummaryRow
                   label="Price"
                   value={formatMoney(pickup.verifiedPrice ?? pickup.estimatedPrice, pickup.currency)}
@@ -1313,6 +1312,12 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
                 <SummaryRow
                   label="Discount at pickup"
                   value={`−${formatMoney(pickup.doorDiscount.amount, pickup.currency)}`}
+                />
+              )}
+              {pickup.doorSurcharge && (
+                <SummaryRow
+                  label="Added at pickup"
+                  value={`+${formatMoney(pickup.doorSurcharge.amount, pickup.currency)}`}
                 />
               )}
               <SummaryRow

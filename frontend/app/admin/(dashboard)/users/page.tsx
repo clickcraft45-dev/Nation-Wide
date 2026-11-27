@@ -22,6 +22,7 @@ import { useAuth } from "@/state/auth-context";
 import { AdminUserDialog } from "@/components/admin-users/admin-user-dialog";
 import { EditAdminUserDialog } from "@/components/admin-users/edit-admin-user-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ForceDeleteDialog } from "@/components/people/force-delete-dialog";
 
 const ROLE_OPTIONS: ManagedAdminRole[] = ['ADMIN', 'SUPER_ADMIN', 'PICKUP_PARTNER'];
 
@@ -209,6 +210,16 @@ export default function AdminUsersPage() {
                         trigger={
                           <Button variant="secondary" size="sm" disabled={isSelf}>
                             Delete
+                          </Button>
+                        }
+                      />
+                      <ForceDeleteDialog
+                        kind="staff"
+                        id={u.id}
+                        onDeleted={() => setUsers((prev) => prev.filter((x) => x.id !== u.id))}
+                        trigger={
+                          <Button variant="secondary" size="sm" className="text-danger" disabled={isSelf}>
+                            Force delete
                           </Button>
                         }
                       />

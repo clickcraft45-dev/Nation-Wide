@@ -39,6 +39,7 @@ describe('OrdersService', () => {
   let notificationsService: { enqueue: jest.Mock };
   let invoices: { generateForOrder: jest.Mock; issueCustom: jest.Mock };
   let receipts: { issueAndSendQuietly: jest.Mock };
+  let cancellationReceipts: { issueQuietly: jest.Mock };
   let routing: { distanceKm: jest.Mock };
   let coupons: { redeem: jest.Mock };
   let service: OrdersService;
@@ -81,6 +82,9 @@ describe('OrdersService', () => {
       issueCustom: jest.fn().mockResolvedValue({ id: 'inv-2' }),
     };
     receipts = { issueAndSendQuietly: jest.fn().mockResolvedValue(undefined) };
+    cancellationReceipts = {
+      issueQuietly: jest.fn().mockResolvedValue(undefined),
+    };
     // The road distance the routing engine would answer with — 2.1km of streets between two
     // points 1.6km apart in a straight line, which is the whole reason roads are measured.
     routing = {
@@ -104,6 +108,7 @@ describe('OrdersService', () => {
       receipts as never,
       routing as never,
       coupons as never,
+      cancellationReceipts as never,
     );
   });
 
@@ -487,6 +492,32 @@ describe('OrdersService', () => {
           grossAmount: 542,
         }),
         'admin-1',
+      );
+    });
+
+    it('bills a customer-cancelled order without naming the customer as the issuing admin', async () => {
+      // A customer id in issuedByAdminId or audit_logs.actor_id fails the foreign key to
+      // admin_users after the order is already cancelled, so the customer saw an error.
+      await service.cancel('order-1', undefined, 'customer-1', 'customer-1');
+
+      expect(invoices.issueCustom).toHaveBeenCalledWith(
+        expect.objectContaining({ grossAmount: 542 }),
+        null,
+      );
+      expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('issues the cancellation receipt, naming the admin who cancelled', async () => {
+      await service.cancel('order-1', undefined, 'admin-1');
+      expect(cancellationReceipts.issueQuietly).toHaveBeenCalledWith(
+        'order-1',
+        'admin-1',
+      );
+
+      await service.cancel('order-1', undefined, 'customer-1', 'customer-1');
+      expect(cancellationReceipts.issueQuietly).toHaveBeenLastCalledWith(
+        'order-1',
+        null,
       );
     });
 

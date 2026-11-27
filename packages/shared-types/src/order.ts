@@ -87,7 +87,24 @@ export interface OrderDto {
    */
   origin: string | null;
   destination: string | null;
+  /**
+   * Who the parcel is going to, from the quote. Null when no quote is behind the order. On the
+   * self-service flow the name, phone and street can still be blank until the pickup partner
+   * takes them down at the door; only the country is always known.
+   */
+  consignee: OrderConsigneeDto | null;
   shipments: ShipmentSummaryDto[];
+}
+
+export interface OrderConsigneeDto {
+  name: string | null;
+  phone: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string;
 }
 
 export interface UpdateOrderPaymentDto {

@@ -14,7 +14,16 @@ import {
   type AwbInvoiceDeliveryDto,
   type ConsolidatedOrderCandidateDto,
   type CustomInvoiceLineDto,
+  type CustomsInvoiceBoxDto,
+  type InvoiceStatementDto,
 } from '@nationwide/shared-types';
+import { toInvoiceDto } from './invoice.mapper';
+import { statementBounds, statementPeriodLabel } from './statement-period';
+import {
+  cleanCustomBoxes,
+  invoiceConsignee,
+  orderContentsBoxes,
+} from './invoice-contents';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../database/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -22,6 +31,7 @@ import { NOTIFICATION_TEMPLATES } from '../notifications/templates';
 import { CompanySettingsService } from '../rate-cards/company-settings.service';
 import { nextSequenceNumber } from '../shipments/sequence';
 import {
+  addInclusiveCharge,
   formatInvoiceNumber,
   indianFinancialYear,
   resolveChargedBreakdown,
@@ -420,20 +430,7 @@ export class InvoicesService {
         continue;
       }
 
-      const breakdown = resolveChargedBreakdown({
-        verified: order.pickupRequest
-          ? {
-              taxableSubtotal: order.pickupRequest.verifiedTaxableSubtotal,
-              gstAmount: order.pickupRequest.verifiedGstAmount,
-              nationwideCut: order.pickupRequest.verifiedNationwideCut,
-              price: order.pickupRequest.verifiedPrice,
-            }
-          : null,
-        rateOption: order.quote?.selectedOption ?? null,
-        manualGrossAmount:
-          order.quote?.quotedAmount ?? order.paidAmount ?? null,
-        fallbackGstPercent: DEFAULT_GST_PERCENT,
-      });
+      const breakdown = this.breakdownFor(order);
       // An order with no priced amount cannot contribute a line. Skipped rather than fatal: one
       // unpriced order must not block a bill covering the other thirty-nine.
       if (!breakdown) {
@@ -444,6 +441,33 @@ export class InvoicesService {
     }
 
     return { customer, billable, skipped };
+  }
+
+  /**
+   * The tax breakdown an order is billed on, plus any amount the pickup partner added at the door
+   * (more of the same supply, so taxed alongside it). Null when the order has no price at all.
+   */
+  private breakdownFor(order: OrderForInvoice) {
+    const breakdown = resolveChargedBreakdown({
+      verified: order.pickupRequest
+        ? {
+            taxableSubtotal: order.pickupRequest.verifiedTaxableSubtotal,
+            gstAmount: order.pickupRequest.verifiedGstAmount,
+            nationwideCut: order.pickupRequest.verifiedNationwideCut,
+            price: order.pickupRequest.verifiedPrice,
+          }
+        : null,
+      rateOption: order.quote?.selectedOption ?? null,
+      manualGrossAmount: order.quote?.quotedAmount ?? order.paidAmount ?? null,
+      fallbackGstPercent: DEFAULT_GST_PERCENT,
+    });
+    return breakdown
+      ? addInclusiveCharge(
+          breakdown,
+          order.pickupRequest?.doorSurchargeAmount,
+          DEFAULT_GST_PERCENT,
+        )
+      : null;
   }
 
   /** What is inside, as one short line — so the office sees what it is billing for. */
@@ -558,11 +582,15 @@ export class InvoicesService {
       grossAmount?: number;
       description?: string;
       lines?: CustomInvoiceLineDto[];
+      boxes?: CustomsInvoiceBoxDto[];
       placeOfSupplyState?: string;
     },
-    actorId: string,
+    // Null when nobody on staff did this: a customer cancelling their own order is billed
+    // the fee too, and a customer is not an AdminUser the invoice or audit row could name.
+    actorId: string | null,
   ): Promise<Invoice> {
     const settings = await this.requireCompleteSettings();
+    const boxes = cleanCustomBoxes(input.boxes);
 
     const customer = await this.prisma.customer.findUnique({
       where: { id: input.customerId },
@@ -633,6 +661,10 @@ export class InvoicesService {
           lines.length > 0
             ? (lines as unknown as Prisma.InputJsonValue)
             : Prisma.DbNull,
+        customBoxes:
+          boxes.length > 0
+            ? (boxes as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
         invoiceDate,
 
         ...invoiceParties(settings, customer),
@@ -658,25 +690,27 @@ export class InvoicesService {
         weightKg: null,
         // The schedule prints as its own table; the single derived line is replaced by it.
         customLines: lines.length > 0 ? lines : undefined,
+        boxes,
       },
       settings,
     );
 
-    await this.prisma.auditLog.create({
-      data: {
-        actorId,
-        action: 'INVOICE_ISSUED',
-        entity: 'Invoice',
-        entityId: invoice.id,
-        before: {},
-        after: {
-          invoiceNumber: invoice.invoiceNumber,
-          customerId: customer.id,
-          totalAmount: invoice.totalAmount,
-          breakdownSource: 'CUSTOM',
+    if (actorId)
+      await this.prisma.auditLog.create({
+        data: {
+          actorId,
+          action: 'INVOICE_ISSUED',
+          entity: 'Invoice',
+          entityId: invoice.id,
+          before: {},
+          after: {
+            invoiceNumber: invoice.invoiceNumber,
+            customerId: customer.id,
+            totalAmount: invoice.totalAmount,
+            breakdownSource: 'CUSTOM',
+          },
         },
-      },
-    });
+      });
 
     return this.prisma.invoice.update({
       where: { id: invoice.id },
@@ -715,19 +749,7 @@ export class InvoicesService {
   ): Promise<Invoice> {
     const settings = await this.requireCompleteSettings();
 
-    const breakdown = resolveChargedBreakdown({
-      verified: order.pickupRequest
-        ? {
-            taxableSubtotal: order.pickupRequest.verifiedTaxableSubtotal,
-            gstAmount: order.pickupRequest.verifiedGstAmount,
-            nationwideCut: order.pickupRequest.verifiedNationwideCut,
-            price: order.pickupRequest.verifiedPrice,
-          }
-        : null,
-      rateOption: order.quote?.selectedOption ?? null,
-      manualGrossAmount: order.quote?.quotedAmount ?? order.paidAmount ?? null,
-      fallbackGstPercent: DEFAULT_GST_PERCENT,
-    });
+    const breakdown = this.breakdownFor(order);
     if (!breakdown) {
       throw new BadRequestException(
         'Order has no priced amount to invoice — quote it or record a payment first',
@@ -851,6 +873,20 @@ export class InvoicesService {
           order.pickupRequest?.estimatedWeightKg ??
           order.quote?.weightKg ??
           null,
+        // What was sent, box by box: the items as booked (or corrected at the door) and the
+        // boxes as measured there.
+        boxes: orderContentsBoxes(
+          order.quote?.items,
+          order.pickupRequest?.verifiedPackages ?? order.quote?.packages,
+        ),
+        // Who it goes to: the delivery address from the quote, as confirmed at the door.
+        consignee: invoiceConsignee(order.quote),
+        addedAtDoor: order.pickupRequest?.doorSurchargeAmount
+          ? {
+              amount: order.pickupRequest.doorSurchargeAmount,
+              reason: order.pickupRequest.doorSurchargeReason,
+            }
+          : null,
       },
       branding,
     );
@@ -917,6 +953,128 @@ export class InvoicesService {
     return { items, total };
   }
 
+  /**
+   * Every invoice one customer was issued between two dates (YYYY-MM-DD, inclusive, India time),
+   * added up: the monthly, quarterly, yearly or custom statement. Cancelled invoices are counted
+   * but left out, since they bill nothing.
+   */
+  async statement(
+    customerId: string,
+    from: string,
+    to: string,
+  ): Promise<InvoiceStatementDto> {
+    if (from > to) {
+      throw new BadRequestException(
+        'The start date must be on or before the end date',
+      );
+    }
+    let bounds: { start: Date; end: Date };
+    try {
+      bounds = statementBounds(from, to);
+    } catch {
+      throw new BadRequestException('Dates must be YYYY-MM-DD');
+    }
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: customerId },
+    });
+    if (!customer) {
+      throw new NotFoundException(`Customer ${customerId} not found`);
+    }
+
+    const rows = await this.prisma.invoice.findMany({
+      where: {
+        customerId,
+        invoiceDate: { gte: bounds.start, lt: bounds.end },
+      },
+      orderBy: [{ invoiceDate: 'asc' }, { sequenceNumber: 'asc' }],
+      include: {
+        customer: { select: { name: true, phone: true } },
+        _count: { select: { lines: true } },
+        order: {
+          select: {
+            shipments: { select: { internalTrackingNumber: true }, take: 1 },
+            quote: { select: { destCity: true, destCountry: true } },
+          },
+        },
+      },
+    });
+
+    const issued = rows.filter((row) => row.status !== 'CANCELLED');
+    const describe = (row: (typeof rows)[number]): string => {
+      if (row.kind === 'CONSOLIDATED') {
+        const n = row._count.lines;
+        return `Consolidated invoice, ${n} shipment${n === 1 ? '' : 's'}`;
+      }
+      if (row.customLineDescription) return row.customLineDescription;
+      const awb = row.order?.shipments[0]?.internalTrackingNumber;
+      const where = row.order?.quote
+        ? [row.order.quote.destCity, row.order.quote.destCountry]
+            .filter(Boolean)
+            .join(', ')
+        : '';
+      return [awb ? `Shipment ${awb}` : 'Courier services', where]
+        .filter(Boolean)
+        .join(' to ');
+    };
+    const sum = (pick: (row: (typeof rows)[number]) => number) =>
+      round2(issued.reduce((acc, row) => acc + pick(row), 0));
+
+    return {
+      customer: {
+        id: customer.id,
+        name: customer.name,
+        phone: dialablePhone(customer.phone) ?? '',
+        gstin: customer.gstin,
+        address: customer.address,
+      },
+      from,
+      to,
+      period: statementPeriodLabel(from, to),
+      invoices: issued.map((row) => ({
+        ...toInvoiceDto(row),
+        description: describe(row),
+      })),
+      cancelledCount: rows.length - issued.length,
+      totals: {
+        taxableValue: sum((r) => r.taxableValue),
+        cgstAmount: sum((r) => r.cgstAmount),
+        sgstAmount: sum((r) => r.sgstAmount),
+        igstAmount: sum((r) => r.igstAmount),
+        totalTax: sum((r) => r.totalTax),
+        nonTaxableCharges: sum((r) => r.nonTaxableCharges),
+        discountAmount: sum((r) => r.discountAmount),
+        totalAmount: sum((r) => r.totalAmount),
+      },
+    };
+  }
+
+  /** The statement as a PDF. Rendered on demand and not stored: it is a summary, not a record. */
+  async statementPdf(
+    customerId: string,
+    from: string,
+    to: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const statement = await this.statement(customerId, from, to);
+    const settings = await this.companySettings.get();
+    const buffer = await this.invoicePdf.renderStatement(
+      statement,
+      {
+        name:
+          settings.legalName ?? settings.companyName ?? 'NationWide Logistics',
+        gstin: settings.gstin,
+        address: settings.address,
+      },
+      settings,
+    );
+    const name = statement.customer.name
+      .replace(/[^A-Za-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    return {
+      buffer,
+      filename: `statement-${name || 'customer'}-${from}-to-${to}.pdf`,
+    };
+  }
+
   async findOne(id: string): Promise<Invoice> {
     const invoice = await this.prisma.invoice.findUnique({ where: { id } });
     if (!invoice) throw new NotFoundException(`Invoice ${id} not found`);
@@ -966,6 +1124,9 @@ export class InvoicesService {
             weightKg: null,
             customLines:
               (invoice.customLines as CustomInvoiceLineDto[] | null) ??
+              undefined,
+            boxes:
+              (invoice.customBoxes as CustomsInvoiceBoxDto[] | null) ??
               undefined,
           },
           settings,
@@ -1044,6 +1205,11 @@ export class InvoicesService {
     if (!invoice.pdfPath) {
       throw new BadRequestException(
         'Invoice has no rendered PDF to send — re-generate it first',
+      );
+    }
+    if (!invoice.customerId) {
+      throw new BadRequestException(
+        "This customer's account was deleted, so there is no one to send it to. Download the PDF instead.",
       );
     }
 

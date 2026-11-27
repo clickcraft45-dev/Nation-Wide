@@ -125,3 +125,43 @@ export interface UpdateAdminUserDto {
 export interface ResetAdminUserPasswordDto {
   password: string;
 }
+
+/** What a customer force delete erases, counted before anything is touched. */
+export interface CustomerErasurePreviewDto {
+  id: string;
+  name: string;
+  /** What the admin must type to confirm. */
+  confirmWith: string;
+  erased: {
+    orders: number;
+    quotes: number;
+    pickups: number;
+    shipments: number;
+    /** Payment and cancellation receipts. */
+    receipts: number;
+    onlinePayments: number;
+    reviews: number;
+    photos: number;
+  };
+  /** GST invoices, which are kept: unlinked from the account, still on the GST Invoices page. */
+  invoicesKept: number;
+}
+
+/** What a staff user or pickup partner force delete does, counted first. */
+export interface StaffErasurePreviewDto {
+  id: string;
+  name: string;
+  role: string;
+  confirmWith: string;
+  /** Audit entries by or about them, which are erased. */
+  auditEntries: number;
+  /** Pickups they were still on, which go back to the assignment queue. */
+  activePickupsReturned: number;
+  /** Rate cards, rate card PDFs, expenses and B2B links re-attributed to the admin deleting them. */
+  recordsReattributed: number;
+}
+
+export interface ForceDeleteRequestDto {
+  /** The account's name (or email), typed to confirm. */
+  confirm: string;
+}

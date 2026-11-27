@@ -20,7 +20,9 @@ import type {
   InvoiceBatchResultDto,
   InvoiceDto,
   InvoiceListDto,
+  InvoiceStatementDto,
 } from '@nationwide/shared-types';
+import { InvoiceStatementQueryDto } from './dto/invoice-statement.dto';
 import { InvoicesService } from './invoices.service';
 import { toInvoiceDto } from './invoice.mapper';
 import { ConsolidateInvoiceDto } from './dto/consolidate-invoice.dto';
@@ -63,6 +65,37 @@ export class AdminInvoicesController {
       .set({
         'Content-Type': 'application/pdf',
         'Content-Disposition': `attachment; filename="invoice-${name || 'customs'}-${dto.invoiceDate.slice(0, 10)}.pdf"`,
+        'Content-Length': String(buffer.length),
+      })
+      .end(buffer);
+  }
+
+  /**
+   * Every invoice one customer was issued over a period, with its totals: the monthly, quarterly,
+   * yearly or custom statement. Ahead of the :id routes so "statement" is never read as an id.
+   */
+  @Get('statement')
+  statement(
+    @Query() query: InvoiceStatementQueryDto,
+  ): Promise<InvoiceStatementDto> {
+    return this.invoices.statement(query.customerId, query.from, query.to);
+  }
+
+  @Get('statement/pdf')
+  async statementPdf(
+    @Query() query: InvoiceStatementQueryDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { buffer, filename } = await this.invoices.statementPdf(
+      query.customerId,
+      query.from,
+      query.to,
+    );
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${filename}"`,
         'Content-Length': String(buffer.length),
       })
       .end(buffer);

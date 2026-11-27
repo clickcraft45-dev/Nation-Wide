@@ -70,6 +70,38 @@ class CustomInvoiceLineInput {
   fsc?: number;
 }
 
+class CustomBoxItemInput {
+  @IsString()
+  @MaxLength(200)
+  description!: string;
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  quantity!: number;
+
+  /** Declared value of one unit, INR. */
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  rate!: number;
+}
+
+/** One box on the invoice: its weight and size, and what is in it. Mirrors CustomsInvoiceBoxDto. */
+class CustomBoxInput {
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  weightKg!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  dimensions?: string | null;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomBoxItemInput)
+  items!: CustomBoxItemInput[];
+}
+
 /**
  * A one-off invoice with no order behind it.
  *
@@ -107,6 +139,16 @@ export class CreateCustomInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => CustomInvoiceLineInput)
   lines?: CustomInvoiceLineInput[];
+
+  /**
+   * The boxes being shipped and what is in each, printed as the invoice's contents list. The
+   * declared values are for reference: they do not change the amount billed.
+   */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomBoxInput)
+  boxes?: CustomBoxInput[];
 
   /**
    * Omit for an intra-state supply. Naming a state here is what makes the invoice charge IGST

@@ -226,6 +226,18 @@ export class PartnerPickupRequestsController {
     );
   }
 
+  // An amount added at the door, approved by a named admin. Before payment only.
+  @Patch(':id/door-surcharge')
+  async applyDoorSurcharge(
+    @Param('id') id: string,
+    @Body() dto: DoorDiscountDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<PickupRequestDto> {
+    return toPickupRequestDto(
+      await this.pickupRequestsService.applyDoorSurcharge(id, dto, user.sub),
+    );
+  }
+
   @Patch(':id/collect-payment')
   async collectPayment(
     @Param('id') id: string,

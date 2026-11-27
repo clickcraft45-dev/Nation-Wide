@@ -96,6 +96,8 @@ const withDetails = {
     paymentDueApprovedBy: { select: { name: true } },
     // Named on the pickup and the receipt: who let the partner take money off at the door.
     doorDiscountApprovedBy: { select: { name: true, email: true } },
+    // And who let them add an amount on top.
+    doorSurchargeApprovedBy: { select: { name: true, email: true } },
     // The code the customer applied when booking — shown to them, to the partner at the door,
     // and printed on the invoice.
     coupon: { select: { code: true } },
@@ -322,13 +324,14 @@ export class PickupRequestsService {
 
   /**
    * What the customer actually pays: the priced amount, less any coupon applied at booking and
-   * any discount the partner gave at the door.
+   * any discount the partner gave at the door, plus any amount the partner added at the door.
    */
   private payableFor(pickupRequest: {
     verifiedPrice: number | null;
     estimatedPrice: number;
     discountAmount: number | null;
     doorDiscountAmount: number | null;
+    doorSurchargeAmount: number | null;
   }): number {
     const price = pickupRequest.verifiedPrice ?? pickupRequest.estimatedPrice;
     return round2(
@@ -337,7 +340,7 @@ export class PickupRequestsService {
         price -
           (pickupRequest.discountAmount ?? 0) -
           (pickupRequest.doorDiscountAmount ?? 0),
-      ),
+      ) + (pickupRequest.doorSurchargeAmount ?? 0),
     );
   }
 
@@ -1867,6 +1870,11 @@ export class PickupRequestsService {
         doorDiscountReason: null,
         doorDiscountApprovedByAdminId: null,
         doorDiscountAt: null,
+        // Same for an amount added on top: it was agreed against the old price.
+        doorSurchargeAmount: null,
+        doorSurchargeReason: null,
+        doorSurchargeApprovedByAdminId: null,
+        doorSurchargeAt: null,
         status: 'VERIFICATION_PENDING',
       },
     });
@@ -2077,6 +2085,7 @@ export class PickupRequestsService {
     }
 
     const amount = round2(dto.amount);
+    // Measured with any added amount in: a discount can give back what was added at the door.
     const afterCoupon = this.payableFor({
       ...pickupRequest,
       doorDiscountAmount: 0,
@@ -2123,6 +2132,75 @@ export class PickupRequestsService {
         before: { doorDiscountAmount: pickupRequest.doorDiscountAmount },
         after: {
           doorDiscountAmount: amount || null,
+          approvedByAdminId: approverId,
+          reason: dto.reason?.trim() ?? null,
+        },
+      },
+    });
+
+    return this.findOne(id);
+  }
+
+  /**
+   * An amount the partner ADDS to the price at the door: extra packing, a box re-done, an item
+   * the booking left out. The mirror of applyDoorDiscount, under the same rules: a reason, an
+   * admin named as approving it, and only between verification and payment. Amount 0 takes it
+   * back. GST-inclusive, like the price it is added to.
+   */
+  async applyDoorSurcharge(
+    id: string,
+    dto: DoorDiscountDto,
+    actorId: string,
+    asAdmin = false,
+  ): Promise<PickupRequestWithDetails> {
+    const pickupRequest = await this.findOneForPartner(id, actorId, asAdmin);
+    if (!pickupRequest.verifiedAt) {
+      throw new BadRequestException(
+        'Verify the parcel before adding an amount: the price is not final yet',
+      );
+    }
+    if (pickupRequest.paymentCollectedAt || pickupRequest.paymentDeferredAt) {
+      throw new BadRequestException(
+        'Payment has already been settled, so the price can no longer change',
+      );
+    }
+
+    const amount = round2(dto.amount);
+    const approverId =
+      amount > 0
+        ? (await this.requireDueApprover(dto.approvedByAdminId)).id
+        : null;
+
+    await this.prisma.pickupRequest.update({
+      where: { id },
+      data:
+        amount > 0
+          ? {
+              doorSurchargeAmount: amount,
+              doorSurchargeReason: dto.reason?.trim() ?? null,
+              doorSurchargeApprovedByAdminId: approverId,
+              doorSurchargeAt: new Date(),
+            }
+          : {
+              doorSurchargeAmount: null,
+              doorSurchargeReason: null,
+              doorSurchargeApprovedByAdminId: null,
+              doorSurchargeAt: null,
+            },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action:
+          amount > 0
+            ? 'PICKUP_DOOR_SURCHARGE_ADDED'
+            : 'PICKUP_DOOR_SURCHARGE_REMOVED',
+        entity: 'PickupRequest',
+        entityId: id,
+        before: { doorSurchargeAmount: pickupRequest.doorSurchargeAmount },
+        after: {
+          doorSurchargeAmount: amount || null,
           approvedByAdminId: approverId,
           reason: dto.reason?.trim() ?? null,
         },
@@ -2293,10 +2371,12 @@ export class PickupRequestsService {
           // The coupon and the door discount together: the invoice takes both off the total.
           // What actually came off, never more than the price: a flat coupon on a parcel that
           // weighed in cheaper than the code is worth takes the bill to zero, not below it.
+          // Worked out without the amount added at the door, which is a charge, not a negative
+          // discount: the invoice adds it to the supply instead (see InvoicesService).
           discountAmount:
             round2(
               (pickupRequest.verifiedPrice ?? pickupRequest.estimatedPrice) -
-                finalPrice,
+                this.payableFor({ ...pickupRequest, doorSurchargeAmount: 0 }),
             ) || null,
           ...(pickupRequest.paymentDeferredAt
             ? {

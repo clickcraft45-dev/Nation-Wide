@@ -204,18 +204,19 @@ model Customer {
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
-  orders            Order[]
-  quotes            Quote[]
-  notifications     Notification[]
-  pickupRequests    PickupRequest[]
-  invoices          Invoice[]
-  receipts          Receipt[]
-  pushSubscriptions PushSubscription[]
-  reviews           Review[]
-  savedItems        SavedItem[]
-  b2bLinks          B2bLink[]
-  photos            PickupPhoto[]
-  onlinePayments    OnlinePayment[]
+  orders               Order[]
+  quotes               Quote[]
+  notifications        Notification[]
+  pickupRequests       PickupRequest[]
+  invoices             Invoice[]
+  receipts             Receipt[]
+  cancellationReceipts CancellationReceipt[]
+  pushSubscriptions    PushSubscription[]
+  reviews              Review[]
+  savedItems           SavedItem[]
+  b2bLinks             B2bLink[]
+  photos               PickupPhoto[]
+  onlinePayments       OnlinePayment[]
 
   @@map("customers")
 }
@@ -274,21 +275,24 @@ model Order {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  customer        Customer        @relation(fields: [customerId], references: [id])
-  coupon          Coupon?         @relation(fields: [couponId], references: [id])
-  dueApprovedBy   AdminUser?      @relation("OrderDueApprovedBy", fields: [dueApprovedByAdminId], references: [id])
-  shipments       Shipment[] // 1:many — a single order can produce split shipments
-  quote           Quote? // inverse of Quote.orderId, which owns the FK
-  pickup          Pickup?
-  pickupRequest   PickupRequest? // inverse of PickupRequest.orderId, which owns the FK
-  invoice         Invoice? // inverse of Invoice.orderId — at most one issued invoice per order
+  customer            Customer             @relation(fields: [customerId], references: [id])
+  coupon              Coupon?              @relation(fields: [couponId], references: [id])
+  dueApprovedBy       AdminUser?           @relation("OrderDueApprovedBy", fields: [dueApprovedByAdminId], references: [id])
+  shipments           Shipment[] // 1:many — a single order can produce split shipments
+  awbBookings         AwbBooking[]
+  quote               Quote? // inverse of Quote.orderId, which owns the FK
+  pickup              Pickup?
+  pickupRequest       PickupRequest? // inverse of PickupRequest.orderId, which owns the FK
+  invoice             Invoice? // inverse of Invoice.orderId — at most one issued invoice per order
   /// The line this order occupies on a CONSOLIDATED invoice, if it was billed on one instead of
   /// getting an invoice of its own. Mutually exclusive with `invoice` above in practice — the
   /// consolidated path only picks up orders that have neither.
-  invoiceLine     InvoiceLine?
-  receipts        Receipt[]
-  onlinePayments  OnlinePayment[]
-  paymentMarkedBy AdminUser?      @relation("OrderPaymentMarkedBy", fields: [paymentMarkedByAdminId], references: [id])
+  invoiceLine         InvoiceLine?
+  receipts            Receipt[]
+  /// The receipt issued when the order was called off: what was paid, the fee, what goes back.
+  cancellationReceipt CancellationReceipt?
+  onlinePayments      OnlinePayment[]
+  paymentMarkedBy     AdminUser?           @relation("OrderPaymentMarkedBy", fields: [paymentMarkedByAdminId], references: [id])
 
   @@index([customerId])
   // Every admin list (paginated or not) sorts by createdAt desc by default — without this,
@@ -594,6 +598,15 @@ model PickupRequest {
   doorDiscountApprovedByAdminId String?   @map("door_discount_approved_by_admin_id")
   doorDiscountAt                DateTime? @map("door_discount_at")
 
+  /// The opposite of a door discount: rupees the partner ADDS to the price at the door (extra
+  /// packing, a box re-done, an item the booking left out). Same rules as the discount — a reason
+  /// and an admin named as approving it — because money taken at the door that the system did not
+  /// ask for must have someone answering for it. GST-inclusive, like every price the customer sees.
+  doorSurchargeAmount            Float?    @map("door_surcharge_amount")
+  doorSurchargeReason            String?   @map("door_surcharge_reason")
+  doorSurchargeApprovedByAdminId String?   @map("door_surcharge_approved_by_admin_id")
+  doorSurchargeAt                DateTime? @map("door_surcharge_at")
+
   /// "Take the payment later" — the parcel is accepted without money changing hands at the door.
   /// Set instead of paymentCollectedAt (never both), and only ever with an admin named against
   /// it: letting a parcel go unpaid is an admin decision, not a partner one.
@@ -623,15 +636,16 @@ model PickupRequest {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  quote                  Quote         @relation(fields: [quoteId], references: [id])
-  customer               Customer      @relation(fields: [customerId], references: [id])
-  assignedPartner        AdminUser?    @relation("PickupRequestAssignedPartner", fields: [assignedPartnerId], references: [id])
-  paymentDueApprovedBy   AdminUser?    @relation("PickupRequestDueApprovedBy", fields: [paymentDueApprovedByAdminId], references: [id])
-  doorDiscountApprovedBy AdminUser?    @relation("PickupRequestDoorDiscountApprovedBy", fields: [doorDiscountApprovedByAdminId], references: [id])
-  order                  Order?        @relation(fields: [orderId], references: [id])
-  coupon                 Coupon?       @relation(fields: [couponId], references: [id])
-  photos                 PickupPhoto[]
-  receipts               Receipt[]
+  quote                   Quote         @relation(fields: [quoteId], references: [id])
+  customer                Customer      @relation(fields: [customerId], references: [id])
+  assignedPartner         AdminUser?    @relation("PickupRequestAssignedPartner", fields: [assignedPartnerId], references: [id])
+  paymentDueApprovedBy    AdminUser?    @relation("PickupRequestDueApprovedBy", fields: [paymentDueApprovedByAdminId], references: [id])
+  doorDiscountApprovedBy  AdminUser?    @relation("PickupRequestDoorDiscountApprovedBy", fields: [doorDiscountApprovedByAdminId], references: [id])
+  doorSurchargeApprovedBy AdminUser?    @relation("PickupRequestDoorSurchargeApprovedBy", fields: [doorSurchargeApprovedByAdminId], references: [id])
+  order                   Order?        @relation(fields: [orderId], references: [id])
+  coupon                  Coupon?       @relation(fields: [couponId], references: [id])
+  photos                  PickupPhoto[]
+  receipts                Receipt[]
 
   @@index([customerId])
   @@index([status])
@@ -1035,6 +1049,8 @@ model AdminUser {
   approvedOrderDues          Order[]               @relation("OrderDueApprovedBy")
   approvedPickupDues         PickupRequest[]       @relation("PickupRequestDueApprovedBy")
   approvedDoorDiscounts      PickupRequest[]       @relation("PickupRequestDoorDiscountApprovedBy")
+  approvedDoorSurcharges     PickupRequest[]       @relation("PickupRequestDoorSurchargeApprovedBy")
+  issuedCancellationReceipts CancellationReceipt[] @relation("CancellationReceiptIssuedBy")
 
   @@map("admin_users")
 }
@@ -1276,7 +1292,9 @@ model Invoice {
   /// CONSOLIDATED invoice, whose orders hang off `lines`. Still @unique, so an order can never
   /// be invoiced twice through this field.
   orderId    String? @unique @map("order_id")
-  customerId String  @map("customer_id")
+  /// Null once the customer was force-deleted: the invoice is a tax record and outlives the
+  /// account, printed with the recipient snapshot below.
+  customerId String? @map("customer_id")
 
   /// What is being billed, for an invoice with no order to describe it. Null on order-backed
   /// invoices, whose line is derived from the shipment.
@@ -1286,6 +1304,10 @@ model Invoice {
   ///    pss, fsc }] — see CustomInvoiceLineDto. Null on every invoice billed as a single line.
   /// Frozen with the document: these are the figures the tax was computed on.
   customLines           Json?   @map("custom_lines")
+  /// The boxes on a custom invoice and what is in each: [{ weightKg, dimensions, items:
+  /// [{ description, quantity, rate }] }] — see CustomsInvoiceBoxDto. Printed as the contents
+  /// list; the declared values are not what is billed. Null when none were entered.
+  customBoxes           Json?   @map("custom_boxes")
 
   status      InvoiceStatus @default(ISSUED)
   invoiceDate DateTime      @map("invoice_date")
@@ -1355,8 +1377,8 @@ model Invoice {
   periodFrom DateTime? @map("period_from")
   periodTo   DateTime? @map("period_to")
 
-  order    Order?        @relation(fields: [orderId], references: [id])
-  customer Customer      @relation(fields: [customerId], references: [id])
+  order    Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   issuedBy AdminUser?    @relation("InvoiceIssuedBy", fields: [issuedByAdminId], references: [id])
   lines    InvoiceLine[]
   receipts Receipt[]
@@ -1377,12 +1399,13 @@ model Invoice {
 /// — splitting it per line and summing invites rounding drift between the lines and the total,
 /// which is exactly the discrepancy an auditor picks up on.
 model InvoiceLine {
-  id        String @id @default(uuid())
-  invoiceId String @map("invoice_id")
+  id        String  @id @default(uuid())
+  invoiceId String  @map("invoice_id")
   /// @unique, so one order can appear on at most one consolidated invoice, ever. This is the
   /// double-billing guard, enforced by the database rather than by the service remembering to
   /// check.
-  orderId   String @unique @map("order_id")
+  /// Null once the order was erased with a force-deleted customer; the line keeps its snapshot.
+  orderId   String? @unique @map("order_id")
 
   /// Snapshot of what identifies the supply on the printed line — the AWB the customer knows it
   /// by, and where it went. Denormalised for the same snapshot reason as the amounts.
@@ -1396,7 +1419,7 @@ model InvoiceLine {
   createdAt DateTime @default(now()) @map("created_at")
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  order   Order   @relation(fields: [orderId], references: [id])
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([invoiceId])
   @@map("invoice_lines")
@@ -1471,6 +1494,60 @@ model Receipt {
   @@index([orderId])
   @@index([pickupRequestId])
   @@map("receipts")
+}
+
+/// The record of an order being called off: what the customer had paid, the cancellation fee
+/// charged, and what is owed back (or still owed by them). Its own numbered series beside
+/// invoices and receipts, issued once at cancellation and never edited — a snapshot, like both.
+///
+/// Not a tax document. The fee itself is billed on a CUSTOM tax invoice (feeInvoiceId); this is
+/// the customer's proof the order was cancelled and of the settlement that follows from it.
+model CancellationReceipt {
+  id             String @id @default(uuid())
+  /// "CXL/2026-27/00007".
+  receiptNumber  String @unique @map("receipt_number")
+  sequenceNumber Int    @map("sequence_number")
+  financialYear  String @map("financial_year")
+
+  /// One per order: cancelling is a one-way door.
+  orderId      String  @unique @map("order_id")
+  customerId   String  @map("customer_id")
+  /// The tax invoice the fee was billed on, when it could be issued.
+  feeInvoiceId String? @map("fee_invoice_id")
+
+  // --- Snapshots ---
+  supplierName    String  @map("supplier_name")
+  supplierGstin   String? @map("supplier_gstin")
+  supplierAddress String  @map("supplier_address")
+  recipientName   String  @map("recipient_name")
+  recipientPhone  String  @map("recipient_phone")
+  /// The reference the customer knows the shipment by (our tracking number), and where it was going.
+  orderReference  String  @map("order_reference")
+  destination     String?
+
+  currency           String   @default("INR")
+  /// What had been paid on the order when it was cancelled.
+  paidAmount         Float    @map("paid_amount")
+  cancellationFee    Float    @map("cancellation_fee")
+  /// paid - fee when positive: what NationWide owes back.
+  refundDue          Float    @map("refund_due")
+  /// fee - paid when positive: what the customer still owes.
+  balanceDue         Float    @map("balance_due")
+  cancelledAt        DateTime @map("cancelled_at")
+  cancellationReason String?  @map("cancellation_reason")
+
+  pdfPath         String?  @map("pdf_path")
+  issuedByAdminId String?  @map("issued_by_admin_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  order    Order      @relation(fields: [orderId], references: [id])
+  customer Customer   @relation(fields: [customerId], references: [id])
+  issuedBy AdminUser? @relation("CancellationReceiptIssuedBy", fields: [issuedByAdminId], references: [id])
+
+  @@unique([financialYear, sequenceNumber])
+  @@index([customerId, cancelledAt])
+  @@map("cancellation_receipts")
 }
 
 /// A single-use password-reset grant.
@@ -1790,4 +1867,48 @@ model ItemCatalogEntry {
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@map("item_catalog")
+}
+
+/// Every attempt to book an AWB with a reseller on the Xpresion platform (World First, Atlantic,
+/// United Express). Kept for failures too: a refused or timed-out booking is exactly what staff
+/// need to see before trying again, so a second AWB is never created by accident.
+model AwbBooking {
+  id               String           @id @default(uuid())
+  /// Null for a shipment that is not an order on this system.
+  orderId          String?          @map("order_id")
+  /// The account it was booked with, e.g. "UNITEDEXPRESS".
+  providerCode     String           @map("provider_code")
+  customerRefNo    String           @map("customer_ref_no")
+  status           AwbBookingStatus
+  awbNo            String?          @map("awb_no")
+  forwardingNo     String?          @map("forwarding_no")
+  /// The provider's own error text, or why the outcome is unknown.
+  message          String?
+  /// What was sent, with the password removed and attached images replaced by their size.
+  request          Json
+  /// What came back, without the base64 documents (those are kept below).
+  response         Json?
+  labelPdf         Bytes?           @map("label_pdf")
+  performaPdf      Bytes?           @map("performa_pdf")
+  boxLabelPdf      Bytes?           @map("box_label_pdf")
+  /// ICL's PdfLabel: the carrier's own label (FedEx, UPS…), besides its AWB print.
+  carrierLabelPdf  Bytes?           @map("carrier_label_pdf")
+  mappedToShipment Boolean          @default(false) @map("mapped_to_shipment")
+  createdById      String?          @map("created_by_id")
+  createdByName    String?          @map("created_by_name")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([providerCode, awbNo])
+  @@map("awb_bookings")
+}
+
+enum AwbBookingStatus {
+  SUCCESS
+  FAILED
+  /// The request went out but no clear answer came back (timeout, garbled reply). The AWB may
+  /// exist at the provider: check their portal before booking again.
+  UNKNOWN
 }

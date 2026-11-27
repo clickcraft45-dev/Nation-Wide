@@ -327,6 +327,15 @@ export default function AdminPickupRequestDetailPage() {
                   </p>
                 </div>
               )}
+              {pickup.doorSurcharge && (
+                <div className="sm:col-span-2">
+                  <p className="text-muted-foreground">Added at pickup</p>
+                  <p className="font-medium text-foreground">
+                    {formatMoney(pickup.doorSurcharge.amount, pickup.currency)} added · approved by{" "}
+                    {pickup.doorSurcharge.approvedByAdminName ?? "an admin"} · {pickup.doorSurcharge.reason}
+                  </p>
+                </div>
+              )}
               {pickup.paymentReference && (
                 <div>
                   <p className="text-muted-foreground">Reference</p>
