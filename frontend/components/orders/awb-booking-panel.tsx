@@ -403,7 +403,6 @@ export function AwbBookingPanel({
     vendors: useId(),
     services: useId(),
     catalog: useId(),
-    reasons: useId(),
   };
 
   const { clear } = useFormDraft<AwbSheet>(`awb-sheet:${order?.id ?? `blank:${startCode}`}`, sheet, (saved) =>
@@ -873,7 +872,7 @@ export function AwbBookingPanel({
             <YesNo label="GST invoice" value={sheet.gst.gstInvoice === "1"} onChange={(v) => setGst("gstInvoice", v ? "1" : "0")} />
             <TextBox id="awb-invoice-no" label="Invoice no." mono value={sheet.invoiceNo} onChange={(v) => set("invoiceNo", v)} />
             <TextBox id="awb-invoice-date" label="Invoice date" type="date" value={sheet.invoiceDate} onChange={(v) => set("invoiceDate", v)} />
-            <TextBox id="awb-export-reason" label="Export reason" list={ids.reasons} className="@3xl:col-span-2" value={sheet.exportReason} onChange={(v) => set("exportReason", v.toUpperCase())} />
+            <SelectBox id="awb-export-reason" label="Export reason" className="@3xl:col-span-2" value={sheet.exportReason} onChange={(v) => set("exportReason", v)} options={AWB_EXPORT_REASONS} placeholder="Select" />
             <SelectBox id="awb-format" label="Format" value={sheet.gst.format} onChange={(v) => setGst("format", v)} options={AWB_FORMATS} placeholder="Select" />
             {provider?.dialect === "ICL" && (
               <>
@@ -1092,12 +1091,6 @@ export function AwbBookingPanel({
             <option key={c.id} value={c.name} label={c.hsCode ? `HSN ${c.hsCode}` : undefined} />
           ))}
         </datalist>
-        <datalist id={ids.reasons}>
-          {AWB_EXPORT_REASONS.map((v) => (
-            <option key={v} value={v} />
-          ))}
-        </datalist>
-
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="w-36">

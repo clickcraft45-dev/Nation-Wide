@@ -42,6 +42,7 @@ import {
   ReschedulePickupDto,
 } from '../pickup-requests/dto/reschedule-pickup.dto';
 import { UpdatePickupAddressDto } from '../pickup-requests/dto/update-pickup-address.dto';
+import { UpdateShipperDetailsDto } from '../pickup-requests/dto/update-shipper-details.dto';
 import { AdminCreatePickupOrderDto } from '../pickup-requests/dto/admin-create-pickup-order.dto';
 import { PhotosUpload, requireFiles } from '../pickup-requests/image-upload';
 import {
@@ -327,6 +328,18 @@ export class AdminPickupRequestsController {
         user.sub,
         true,
       ),
+    );
+  }
+
+  // The shipper's details on a warehouse drop-off, taken at the counter for the AWB.
+  @Patch(':id/shipper-details')
+  async updateShipperDetails(
+    @Param('id') id: string,
+    @Body() dto: UpdateShipperDetailsDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<PickupRequestDto> {
+    return toPickupRequestDto(
+      await this.pickupRequestsService.updateShipperDetails(id, dto, user.sub),
     );
   }
 

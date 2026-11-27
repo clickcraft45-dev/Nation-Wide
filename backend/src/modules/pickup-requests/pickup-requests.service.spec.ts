@@ -1884,6 +1884,55 @@ describe('PickupRequestsService', () => {
       });
     });
 
+    describe('shipper details on a warehouse drop-off', () => {
+      const details = {
+        contactName: 'Hanumanth Reddy',
+        contactPhone: '9676759922',
+        addressLine1: ' H No 1-10 27/9 Ground Floor ',
+        addressLine2: 'Begumpet',
+        city: 'Hyderabad',
+        state: 'Telangana',
+        postalCode: '500016',
+      };
+
+      it('keeps them in the address columns a drop-off leaves blank, for the AWB', async () => {
+        prisma.pickupRequest.findUnique.mockResolvedValue({
+          ...basePickupRequest,
+          dropAtWarehouse: true,
+          pickupAddressLine1: '',
+        });
+        await service.updateShipperDetails('pr-1', details, 'admin-1');
+        expect(prisma.pickupRequest.update).toHaveBeenCalledWith({
+          where: { id: 'pr-1' },
+          data: expect.objectContaining({
+            pickupContactName: 'Hanumanth Reddy',
+            pickupAddressLine1: 'H No 1-10 27/9 Ground Floor',
+            pickupPostalCode: '500016',
+          }),
+        });
+      });
+
+      it('is for drop-offs only, and not once called off', async () => {
+        prisma.pickupRequest.findUnique.mockResolvedValue({
+          ...basePickupRequest,
+          dropAtWarehouse: false,
+        });
+        await expect(
+          service.updateShipperDetails('pr-1', details, 'admin-1'),
+        ).rejects.toThrow(/Only a warehouse drop-off/);
+
+        prisma.pickupRequest.findUnique.mockResolvedValue({
+          ...basePickupRequest,
+          dropAtWarehouse: true,
+          status: 'CANCELLED',
+        });
+        await expect(
+          service.updateShipperDetails('pr-1', details, 'admin-1'),
+        ).rejects.toThrow(/cancelled/);
+        expect(prisma.pickupRequest.update).not.toHaveBeenCalled();
+      });
+    });
+
     describe('amount added at the door', () => {
       const verified = (extra: Record<string, unknown> = {}) =>
         prisma.pickupRequest.findUnique.mockResolvedValue({

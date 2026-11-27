@@ -66,6 +66,7 @@ import {
   type SplitForm,
 } from "@/components/partner/payment-fields";
 import { KycDocumentFields } from "@/components/shipment/kyc-document-fields";
+import { ShipperDetailsCard } from "@/components/pickup-requests/shipper-details-card";
 import { RescheduleDialog, PICKUP_SLOT_LABELS } from "@/components/pickup-requests/reschedule-dialog";
 import { EditAddressDialog } from "@/components/pickup-requests/edit-address-dialog";
 const PARTNER_PAYMENT_METHODS: { value: PaymentMethodCode; label: string }[] = [
@@ -977,6 +978,11 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
                   />
                 </CardContent>
               </Card>
+
+              {/* A drop-off has no pickup address: the shipper's details for the AWB are taken here. */}
+              {atWarehouse && mode === "admin" && (
+                <ShipperDetailsCard pickup={pickup} onChange={setPickup} />
+              )}
 
               <Card>
                 <CardContent className="space-y-4 pt-5">

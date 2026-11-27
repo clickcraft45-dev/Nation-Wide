@@ -157,13 +157,15 @@ export function sheetFromOrder(
   const shipper: AwbParty = {
     ...emptyAwbParty(),
     name: customer?.name ?? order?.customerName ?? "",
-    contact: pickup?.pickupContactName ?? customer?.name ?? "",
-    address1: pickup?.pickupAddressLine1 ?? customer?.address ?? "",
-    address2: pickup?.pickupAddressLine2 ?? "",
-    city: pickup?.pickupCity ?? "",
-    state: pickup?.pickupState ?? "",
-    pincode: pickup?.pickupPostalCode ?? "",
-    telephone: pickup?.pickupContactPhone ?? customer?.phone ?? "",
+    // || rather than ??: a warehouse drop-off stores blank strings until its shipper details
+    // are taken, and a blank must fall back like a missing value.
+    contact: pickup?.pickupContactName || customer?.name || "",
+    address1: pickup?.pickupAddressLine1 || customer?.address || "",
+    address2: pickup?.pickupAddressLine2 || "",
+    city: pickup?.pickupCity || "",
+    state: pickup?.pickupState || "",
+    pincode: pickup?.pickupPostalCode || "",
+    telephone: pickup?.pickupContactPhone || customer?.phone || "",
     mobile: customer?.phone ?? pickup?.pickupContactPhone ?? "",
     email: customer?.email ?? "",
     country: "INDIA",

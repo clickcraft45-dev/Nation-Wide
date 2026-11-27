@@ -39,6 +39,7 @@ import { ReceiptsService } from '../receipts/receipts.service';
 import { PushService } from '../push/push.service';
 import { ReschedulePickupDto } from './dto/reschedule-pickup.dto';
 import { UpdatePickupAddressDto } from './dto/update-pickup-address.dto';
+import { UpdateShipperDetailsDto } from './dto/update-shipper-details.dto';
 import {
   PricingEngineService,
   type ComputedRateOption,
@@ -1531,6 +1532,59 @@ export class PickupRequestsService {
    * shop, or the pin was off. The assigned partner may do it (they are the one at the door); staff
    * may do it on any pickup. Not on a warehouse drop-off (no address) and not once the order exists.
    */
+  /**
+   * The shipper's details on a warehouse drop-off, taken at the counter for the AWB: contact,
+   * phone and address. Kept in the pickup's own address columns, which a drop-off otherwise leaves
+   * blank, so the AWB sheet reads them as it reads a pickup's. Open until the drop-off is called
+   * off: the AWB is booked after the parcel is accepted, so this is often filled in late.
+   */
+  async updateShipperDetails(
+    id: string,
+    dto: UpdateShipperDetailsDto,
+    actorId: string,
+  ): Promise<PickupRequestWithDetails> {
+    const pickupRequest = await this.findOne(id);
+    if (!pickupRequest.dropAtWarehouse) {
+      throw new BadRequestException(
+        'Only a warehouse drop-off takes the shipper details here; a pickup has its own address',
+      );
+    }
+    if (['CANCELLED', 'REJECTED'].includes(pickupRequest.status)) {
+      throw new BadRequestException(
+        `This drop-off is ${pickupRequest.status.toLowerCase()}`,
+      );
+    }
+    const next = {
+      pickupContactName: dto.contactName.trim(),
+      pickupContactPhone: dto.contactPhone.trim(),
+      pickupAddressLine1: dto.addressLine1.trim(),
+      pickupAddressLine2: dto.addressLine2?.trim() || null,
+      pickupCity: dto.city.trim(),
+      pickupState: dto.state.trim(),
+      pickupPostalCode: dto.postalCode.trim(),
+    };
+    await this.prisma.pickupRequest.update({ where: { id }, data: next });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'DROPOFF_SHIPPER_DETAILS_UPDATED',
+        entity: 'PickupRequest',
+        entityId: id,
+        before: {
+          pickupContactName: pickupRequest.pickupContactName,
+          pickupAddressLine1: pickupRequest.pickupAddressLine1,
+          pickupPostalCode: pickupRequest.pickupPostalCode,
+        },
+        after: {
+          pickupContactName: next.pickupContactName,
+          pickupAddressLine1: next.pickupAddressLine1,
+          pickupPostalCode: next.pickupPostalCode,
+        },
+      },
+    });
+    return this.findOne(id);
+  }
+
   async updateAddress(
     id: string,
     dto: UpdatePickupAddressDto,

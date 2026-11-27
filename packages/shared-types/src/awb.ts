@@ -267,18 +267,53 @@ export const AWB_DOCUMENT_TYPES = [
   "Voter ID",
 ] as const;
 
-export const AWB_TERMS_OF_INVOICE = ["CIF", "FOB", "C&F", "DDP", "DAP", "DDU", "EXW"] as const;
-export const AWB_CSB_TYPES = ["CSB 4", "CSB 5", "COMMERCIAL"] as const;
+/**
+ * The providers' own lists, copied from their AWB entry screens (World First, Atlantic, ICL all
+ * run Xpresion), so a booking never carries a value their system does not offer. Terms of invoice
+ * are sent as the code and shown with the full name, as their screen does.
+ */
+export const AWB_TERMS_OF_INVOICE: [string, string][] = [
+  ["CFR", "Cost and Freight (CFR)"],
+  ["CIF", "Cost, Insurance and Freight (CIF)"],
+  ["CIP", "Carriage and Insurance Paid (CIP)"],
+  ["CPT", "Carriage Paid To (CPT)"],
+  ["DAF", "Delivered At Frontier (DAF)"],
+  ["DAP", "Delivered at Place (DAP)"],
+  ["DAT", "Delivered at Terminal (DAT)"],
+  ["DDP", "Delivery Duty Paid (DDP)"],
+  ["DDU", "Delivery Duty Unpaid (DDU)"],
+  ["DEQ", "Delivered Ex Quay (DEQ)"],
+  ["DES", "Delivered Ex Ship (DES)"],
+  ["EXW", "Ex Works (EXW)"],
+  ["FAS", "Free Along Side (FAS)"],
+  ["FCA", "Free Carrier (FCA)"],
+  ["FOB", "Free On Board (FOB)"],
+  ["UNK", "Unknown (UNK)"],
+];
 
-/** Export reasons in the wording Xpresion offers; any other text is accepted too. */
+export const AWB_CSB_TYPES = [
+  "CSB 4",
+  "CSB 5",
+  "CSB 3",
+  "COMMERCIAL",
+  "ECM DOX",
+  "ECM SPX",
+  "CBE XII",
+  "CBE XIII",
+] as const;
+
+/**
+ * Export reasons exactly as the providers spell them, "COMMERICAL" included: their system may
+ * match the text, so it is not corrected here.
+ */
 export const AWB_EXPORT_REASONS = [
-  "UNSOLICITED GIFT - NOT FOR SALE",
-  "PERSONAL EFFECTS - NOT FOR SALE",
-  "FREE SAMPLE OF NO COMMERCIAL VALUE",
+  "BUYER (IF OTHER THAN CONSIGNEE)",
+  "FREE SAMPLE OF NO COMMERICAL VALUE",
+  "FREE TRADE SAMPLE",
+  "GIFT",
+  "PERSONAL",
   "SALE",
-  "REPAIR AND RETURN",
-  "RETURN",
-  "DOCUMENTS",
+  "UNSOLICITED GIFT - NOT FOR SALE",
 ] as const;
 
 export const AWB_UNITS = ["PCS", "NOS", "KGS", "SET", "PAIR", "DOZ", "BOX", "LTR", "MTR"] as const;
