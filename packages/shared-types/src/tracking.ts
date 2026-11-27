@@ -26,6 +26,16 @@ export interface TrackingCarrierDto {
   // null for carriers with no public tracking page (a reseller, say) — render the name as plain
   // text rather than a dead link when this is null.
   trackingUrl: string | null;
+  /**
+   * The forwarding number: the network carrier's own number (the DHL / FedEx / UPS waybill) that
+   * the reseller's AWB travels under, as the reseller reported it at booking. Null until known.
+   * Optional because answers cached before this existed do not carry it.
+   */
+  forwardingNumber?: string | null;
+  /** Who the forwarding number belongs to, e.g. "DHL". */
+  forwardingCarrier?: string | null;
+  /** That carrier's public tracking page for the forwarding number, when it has one. */
+  forwardingTrackingUrl?: string | null;
 }
 
 export interface TrackingResultDto {

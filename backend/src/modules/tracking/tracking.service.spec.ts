@@ -46,6 +46,7 @@ describe('TrackingService', () => {
     };
     trackingStatus: { findMany: jest.Mock };
     apiRequestLog: { create: jest.Mock };
+    awbBooking: { findFirst: jest.Mock };
     $transaction: jest.Mock;
   };
   let redis: { cacheGet: jest.Mock; cacheSet: jest.Mock };
@@ -77,6 +78,8 @@ describe('TrackingService', () => {
         findMany: jest.fn().mockResolvedValue(CANONICAL_STATUSES),
       },
       apiRequestLog: { create: jest.fn().mockResolvedValue(undefined) },
+      // No AWB booked through admin > AWB unless a test says so.
+      awbBooking: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn().mockResolvedValue(undefined),
     };
     redis = {
@@ -299,7 +302,65 @@ describe('TrackingService', () => {
       trackingNumber: 'JD0123456789',
       trackingUrl:
         'https://www.dhl.com/in-en/home/tracking/tracking-express.html?submit=1&tracking-id=JD0123456789',
+      forwardingNumber: null,
+      forwardingCarrier: null,
+      forwardingTrackingUrl: null,
     });
+  });
+
+  it('shows the forwarding number behind a booked AWB, linked to that carrier', async () => {
+    prisma.shipment.findUnique.mockResolvedValue({
+      ...baseShipment,
+      externalTrackingNumbers: [
+        {
+          id: 'ext-1',
+          providerId: 'provider-1',
+          externalTrackingNumber: '50012345',
+        },
+      ],
+    });
+    prisma.awbBooking.findFirst.mockResolvedValue({
+      forwardingNo: ' 1234567890 ',
+      request: { VendorName: 'DHL', ServiceName: 'EXPRESS' },
+    });
+    providerRegistry.resolve.mockReturnValue({
+      trackShipment: jest.fn().mockResolvedValue({ events: [] }),
+    });
+
+    const result = await service.getStatus('NW-1');
+
+    expect(prisma.awbBooking.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          awbNo: { equals: '50012345', mode: 'insensitive' },
+        }),
+      }),
+    );
+    expect(result.carrier).toEqual(
+      expect.objectContaining({
+        forwardingNumber: '1234567890',
+        forwardingCarrier: 'DHL',
+        forwardingTrackingUrl:
+          'https://www.dhl.com/in-en/home/tracking/tracking-express.html?submit=1&tracking-id=1234567890',
+      }),
+    );
+  });
+
+  it('finds the shipment from its forwarding number', async () => {
+    prisma.shipment.findUnique.mockResolvedValue(null);
+    prisma.awbBooking.findFirst.mockResolvedValueOnce({ orderId: 'order-1' });
+    prisma.shipment.findFirst
+      .mockResolvedValueOnce(null) // not a carrier AWB
+      .mockResolvedValueOnce({ ...baseShipment, externalTrackingNumbers: [] });
+
+    const result = await service.getStatus('1234567890');
+
+    expect(prisma.shipment.findFirst).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { orderId: 'order-1' } }),
+    );
+    expect(result.internalTrackingNumber).toBe(
+      baseShipment.internalTrackingNumber,
+    );
   });
 
   it('fetches from the provider on a cache miss, persists new events, and caches the result', async () => {

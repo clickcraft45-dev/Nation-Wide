@@ -72,6 +72,22 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
         "—"
       ),
     },
+    // The network carrier's own waybill behind the AWB, linked to its tracking page when it has
+    // one. Shown only once the reseller has reported it.
+    ...(result.carrier?.forwardingNumber
+      ? [
+          {
+            label: "Forwarding number",
+            value: (
+              <ForwardingNumber
+                number={result.carrier.forwardingNumber}
+                carrier={result.carrier.forwardingCarrier ?? null}
+                url={result.carrier.forwardingTrackingUrl ?? null}
+              />
+            ),
+          },
+        ]
+      : []),
     { label: "Last location", value: newest?.location ?? "—" },
     {
       label: isDelivered ? "Delivered" : "Latest update",
@@ -139,5 +155,37 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
         }))}
       />
     </div>
+  );
+}
+
+/** "DHL 1234567890", linked to that carrier's tracking page when it has one. */
+export function ForwardingNumber({
+  number,
+  carrier,
+  url,
+}: {
+  number: string;
+  carrier: string | null;
+  url: string | null;
+}) {
+  const text = (
+    <>
+      {carrier && <span className="mr-1">{carrier}</span>}
+      <span className="font-mono text-xs">{number}</span>
+    </>
+  );
+  return url ? (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {text}
+      <ExternalLink className="h-3 w-3" aria-hidden />
+      <span className="sr-only">(opens {carrier ?? "the carrier"}&rsquo;s tracking page)</span>
+    </a>
+  ) : (
+    <span>{text}</span>
   );
 }

@@ -27,6 +27,13 @@ const DEFAULT_ACTIVE_TTL_SECONDS = 300;
 const DEFAULT_TERMINAL_TTL_SECONDS = 86400;
 const TERMINAL_STATUSES: TrackingStatusCode[] = ['DELIVERED'];
 
+/** No forwarding number known (yet): nothing booked through admin > AWB, or not reported. */
+const NO_FORWARDING = {
+  forwardingNumber: null as string | null,
+  forwardingCarrier: null as string | null,
+  forwardingTrackingUrl: null as string | null,
+};
+
 /** Everything about the parcel that does not come from the scan feed: who sent it, what is in it,
  *  and which carrier is carrying it. Threaded through the builders so the DTO says the same thing
  *  on the live path, the cached path and the stale-data fallback. */
@@ -73,6 +80,12 @@ export class TrackingService {
     const externalTrackingNumber = shipment.externalTrackingNumbers.find(
       (etn) => etn.providerId === shipment.providerId,
     );
+    const forwarding = externalTrackingNumber
+      ? await this.forwardingFor(
+          shipment.orderId,
+          externalTrackingNumber.externalTrackingNumber,
+        )
+      : NO_FORWARDING;
     const details: ShipmentDetails = {
       customerName: shipment.order.customer.name,
       consigneeName: shipment.order.quote?.destName ?? null,
@@ -87,6 +100,7 @@ export class TrackingService {
               shipment.provider.code,
               externalTrackingNumber.externalTrackingNumber,
             ),
+            ...forwarding,
           }
         : null,
     };
@@ -214,6 +228,7 @@ export class TrackingService {
           name: provider.name,
           trackingNumber: awb,
           trackingUrl: carrierTrackingUrl(provider.code, awb),
+          ...NO_FORWARDING,
         },
       },
       current,
@@ -242,6 +257,59 @@ export class TrackingService {
    * the only one guaranteed unique), then the carrier AWB, then the order id. A shipment is
    * looked up by at most three cheap indexed queries, and only when the earlier ones miss.
    */
+  /**
+   * The forwarding number for a booked AWB: the network carrier's own waybill, which the reseller
+   * reports when the AWB is booked (admin > AWB). The carrier comes from the booking's own
+   * request, so the link goes to that carrier's tracking page (DHL, FedEx, UPS...).
+   */
+  private async forwardingFor(
+    orderId: string,
+    awb: string,
+  ): Promise<typeof NO_FORWARDING> {
+    const booking = await this.prisma.awbBooking.findFirst({
+      where: {
+        orderId,
+        awbNo: { equals: awb, mode: 'insensitive' },
+        forwardingNo: { not: null },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { forwardingNo: true, request: true },
+    });
+    const number = booking?.forwardingNo?.trim();
+    if (!booking || !number) return NO_FORWARDING;
+    const request =
+      booking.request &&
+      typeof booking.request === 'object' &&
+      !Array.isArray(booking.request)
+        ? (booking.request as Record<string, unknown>)
+        : {};
+    const vendor =
+      typeof request.VendorName === 'string' && request.VendorName.trim()
+        ? request.VendorName.trim()
+        : null;
+    return {
+      forwardingNumber: number,
+      forwardingCarrier: vendor,
+      forwardingTrackingUrl: vendor ? carrierTrackingUrl(vendor, number) : null,
+    };
+  }
+
+  /** The order a forwarding number was booked for, or null. */
+  private async orderIdForForwardingNumber(
+    reference: string,
+  ): Promise<string | null> {
+    if (!/^[A-Za-z0-9]{6,30}$/.test(reference)) return null;
+    const booking = await this.prisma.awbBooking.findFirst({
+      where: {
+        forwardingNo: { equals: reference, mode: 'insensitive' },
+        orderId: { not: null },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { orderId: true },
+    });
+    return booking?.orderId ?? null;
+  }
+
   private findShipmentByReference(reference: string) {
     const trimmed = reference.trim();
     if (!trimmed) return Promise.resolve(null);
@@ -284,6 +352,19 @@ export class TrackingService {
             include,
           }),
       )
+      .then(async (found) => {
+        if (found) return found;
+        // The forwarding number (the DHL / FedEx waybill behind a reseller AWB), which is what
+        // a recipient abroad often has: find the order it was booked for.
+        const orderId = await this.orderIdForForwardingNumber(trimmed);
+        return orderId
+          ? this.prisma.shipment.findFirst({
+              where: { orderId },
+              include,
+              orderBy: { createdAt: 'asc' },
+            })
+          : null;
+      })
       .then(
         (found) =>
           found ??
