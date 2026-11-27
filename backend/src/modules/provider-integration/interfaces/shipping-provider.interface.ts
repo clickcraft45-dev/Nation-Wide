@@ -10,6 +10,12 @@ export interface NormalizedTrackingEvent {
 
 export interface NormalizedTrackingResult {
   events: NormalizedTrackingEvent[]; // chronological order, oldest first
+  /**
+   * The network carrier's own waybill behind a reseller AWB (the FedEx / DHL number), and who it
+   * belongs to, when the provider reports one. Saved as the booking's forwarding number.
+   */
+  forwardingNumber?: string | null;
+  forwardingCarrier?: string | null;
 }
 
 /**

@@ -13,11 +13,23 @@ const TRACKING_PAGES: Record<string, (awb: string) => string> = {
     `https://www.aramex.com/us/en/track/results?ShipmentNumber=${awb}`,
 };
 
+const CARRIER_ALIASES: Record<string, string> = {
+  FDX: 'FEDEX',
+  DHLEXPRESS: 'DHL',
+  UPSEXPRESS: 'UPS',
+};
+
 /** null for a carrier with no public tracking page — resellers like ICL have none. */
 export function carrierTrackingUrl(
   providerCode: string,
   externalTrackingNumber: string,
 ): string | null {
-  const build = TRACKING_PAGES[providerCode.toUpperCase()];
+  // Resellers name the carrier loosely ("DHL EXPRESS", "FedEx", "FDX"): the exact name, then its
+  // first word, then the common short codes.
+  const name = providerCode.trim().toUpperCase();
+  const build =
+    TRACKING_PAGES[name] ??
+    TRACKING_PAGES[name.split(/\s+/)[0]] ??
+    TRACKING_PAGES[CARRIER_ALIASES[name] ?? ''];
   return build ? build(encodeURIComponent(externalTrackingNumber)) : null;
 }

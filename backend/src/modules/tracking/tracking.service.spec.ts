@@ -46,7 +46,7 @@ describe('TrackingService', () => {
     };
     trackingStatus: { findMany: jest.Mock };
     apiRequestLog: { create: jest.Mock };
-    awbBooking: { findFirst: jest.Mock };
+    awbBooking: { findFirst: jest.Mock; updateMany: jest.Mock };
     $transaction: jest.Mock;
   };
   let redis: { cacheGet: jest.Mock; cacheSet: jest.Mock };
@@ -79,7 +79,10 @@ describe('TrackingService', () => {
       },
       apiRequestLog: { create: jest.fn().mockResolvedValue(undefined) },
       // No AWB booked through admin > AWB unless a test says so.
-      awbBooking: { findFirst: jest.fn().mockResolvedValue(null) },
+      awbBooking: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       $transaction: jest.fn().mockResolvedValue(undefined),
     };
     redis = {
@@ -342,6 +345,46 @@ describe('TrackingService', () => {
         forwardingCarrier: 'DHL',
         forwardingTrackingUrl:
           'https://www.dhl.com/in-en/home/tracking/tracking-express.html?submit=1&tracking-id=1234567890',
+      }),
+    );
+  });
+
+  it('keeps the carrier waybill a reseller reports while tracking, and shows it', async () => {
+    prisma.shipment.findUnique.mockResolvedValue({
+      ...baseShipment,
+      orderId: 'order-1',
+      externalTrackingNumbers: [
+        {
+          id: 'ext-1',
+          providerId: 'provider-1',
+          externalTrackingNumber: '300002297',
+        },
+      ],
+    });
+    providerRegistry.resolve.mockReturnValue({
+      trackShipment: jest.fn().mockResolvedValue({
+        events: [],
+        forwardingNumber: '771234567890',
+        forwardingCarrier: 'FEDEX',
+      }),
+    });
+
+    const result = await service.getStatus('NW-1');
+
+    expect(prisma.awbBooking.updateMany).toHaveBeenCalledWith({
+      where: {
+        orderId: 'order-1',
+        awbNo: { equals: '300002297', mode: 'insensitive' },
+        forwardingNo: null,
+      },
+      data: { forwardingNo: '771234567890' },
+    });
+    expect(result.carrier).toEqual(
+      expect.objectContaining({
+        forwardingNumber: '771234567890',
+        forwardingCarrier: 'FEDEX',
+        forwardingTrackingUrl:
+          'https://www.fedex.com/fedextrack/?trknbr=771234567890',
       }),
     );
   });

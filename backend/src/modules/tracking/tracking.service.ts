@@ -140,6 +140,36 @@ export class TrackingService {
         shipment.order.customerId,
         internalTrackingNumber,
       );
+
+      // The reseller issued the network carrier's own waybill: keep it as the booking's
+      // forwarding number (only where none is recorded yet) and show it on this answer.
+      if (
+        result.forwardingNumber &&
+        details.carrier &&
+        !details.carrier.forwardingNumber
+      ) {
+        await this.prisma.awbBooking.updateMany({
+          where: {
+            orderId: shipment.orderId,
+            awbNo: {
+              equals: externalTrackingNumber.externalTrackingNumber,
+              mode: 'insensitive',
+            },
+            forwardingNo: null,
+          },
+          data: { forwardingNo: result.forwardingNumber },
+        });
+        const carrier =
+          result.forwardingCarrier ?? details.carrier.forwardingCarrier ?? null;
+        details.carrier = {
+          ...details.carrier,
+          forwardingNumber: result.forwardingNumber,
+          forwardingCarrier: carrier,
+          forwardingTrackingUrl: carrier
+            ? carrierTrackingUrl(carrier, result.forwardingNumber)
+            : null,
+        };
+      }
     } catch (error) {
       await this.logApiRequest({
         providerId: shipment.providerId,

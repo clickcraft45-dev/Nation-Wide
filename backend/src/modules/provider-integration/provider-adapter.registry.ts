@@ -1,8 +1,14 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { ShippingProvider } from './interfaces/shipping-provider.interface';
 import { StubShippingProviderAdapter } from './adapters/stub/stub-shipping-provider.adapter';
 import { ICLShippingProviderAdapter } from './adapters/icl/icl-shipping-provider.adapter';
 import { ManualShippingProviderAdapter } from './adapters/manual/manual-shipping-provider.adapter';
+import {
+  XPRESION_TRACKED_ACCOUNTS,
+  XpresionShippingProviderAdapter,
+  xpresionAdapterClass,
+} from './adapters/xpresion/xpresion-shipping-provider.adapter';
 
 /**
  * Resolves a shipping_providers.adapter_class value to the concrete adapter instance that
@@ -17,6 +23,7 @@ export class ProviderAdapterRegistry {
     stubAdapter: StubShippingProviderAdapter,
     iclAdapter: ICLShippingProviderAdapter,
     manualAdapter: ManualShippingProviderAdapter,
+    config: ConfigService,
   ) {
     this.adaptersByClassName.set('StubShippingProviderAdapter', stubAdapter);
     this.adaptersByClassName.set('ICLShippingProviderAdapter', iclAdapter);
@@ -24,6 +31,14 @@ export class ProviderAdapterRegistry {
       'ManualShippingProviderAdapter',
       manualAdapter,
     );
+    // World First, Atlantic and United Express: live tracking with the login their AWBs were
+    // booked with.
+    for (const account of XPRESION_TRACKED_ACCOUNTS) {
+      this.adaptersByClassName.set(
+        xpresionAdapterClass(account.code),
+        new XpresionShippingProviderAdapter(account, config),
+      );
+    }
   }
 
   resolve(adapterClass: string): ShippingProvider {

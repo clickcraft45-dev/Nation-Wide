@@ -375,7 +375,8 @@ describe('AwbBookingService', () => {
       data: {
         code: 'UNITEDEXPRESS',
         name: 'United Express',
-        adapterClass: 'ManualShippingProviderAdapter',
+        // Tracked live through United Express's own Tracking API.
+        adapterClass: 'XpresionShippingProviderAdapter:UNITEDEXPRESS',
       },
     });
     expect(shipments.mapExternalTrackingNumber).toHaveBeenCalledWith(

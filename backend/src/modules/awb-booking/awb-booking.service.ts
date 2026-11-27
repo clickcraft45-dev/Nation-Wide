@@ -34,6 +34,7 @@ import {
   type AttachedImage,
   type ParsedAwbEntryResponse,
 } from './xpresion-payload';
+import { xpresionAdapterClass } from '../provider-integration/adapters/xpresion/xpresion-shipping-provider.adapter';
 
 /** Long enough for a slow reseller; a booking is one call, never retried automatically. */
 const BOOKING_TIMEOUT_MS = 45_000;
@@ -385,16 +386,26 @@ export class AwbBookingService {
    */
   private async trackingProviderFor(account: XpresionAccount) {
     const code = account.shippingProviderCode ?? account.code;
+    // World First, Atlantic and United Express track live through their own Tracking API.
+    const adapterClass =
+      account.dialect === 'XPRESION'
+        ? xpresionAdapterClass(account.code)
+        : 'ManualShippingProviderAdapter';
     const existing = await this.prisma.shippingProvider.findUnique({
       where: { code },
     });
-    if (existing) return existing;
+    if (existing) {
+      // A row made before live tracking existed: switch it over, so its AWBs get scans.
+      return existing.adapterClass === 'ManualShippingProviderAdapter' &&
+        adapterClass !== existing.adapterClass
+        ? this.prisma.shippingProvider.update({
+            where: { id: existing.id },
+            data: { adapterClass },
+          })
+        : existing;
+    }
     return this.prisma.shippingProvider.create({
-      data: {
-        code,
-        name: account.name,
-        adapterClass: 'ManualShippingProviderAdapter',
-      },
+      data: { code, name: account.name, adapterClass },
     });
   }
 
