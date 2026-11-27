@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
 import { PaymentStatusBadge } from "@/components/ui/status-badge";
 import { RefundDialog } from "@/components/payments/refund-dialog";
 import { useToast } from "@/components/ui/toast";
+import { describeOrderPayment } from "@/components/payments/payment-method-label";
 
 function money(amount: number | null): string {
   return amount == null ? "—" : `₹${amount.toLocaleString("en-IN")}`;
@@ -85,7 +86,7 @@ export function OrderPaymentCard({
 
   const rows: { label: string; value: string }[] = [
     { label: "Amount paid", value: money(order.paidAmount) },
-    { label: "Method", value: order.paymentMethod ?? "—" },
+    { label: "Method", value: describeOrderPayment(order) },
     { label: "Paid at", value: when(order.paidAt) },
     { label: "Paid by", value: order.paymentPayerName ?? "—" },
   ];

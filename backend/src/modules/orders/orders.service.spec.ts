@@ -213,6 +213,57 @@ describe('OrdersService', () => {
       );
     });
 
+    it('records a split payment: the parts add up to the amount, the largest names the method', async () => {
+      await service.updatePayment(
+        'order-1',
+        {
+          paymentStatus: 'PAID',
+          payments: [
+            { method: 'CASH', amount: 2000 },
+            { method: 'UPI', amount: 2400, reference: ' 4412 ' },
+          ],
+        },
+        'admin-1',
+      );
+
+      const data = prisma.order.update.mock.calls[0][0].data;
+      expect(data.paidAmount).toBe(4400);
+      expect(data.paymentMethod).toBe('UPI');
+      expect(data.paymentSplits).toEqual([
+        { method: 'CASH', amount: 2000 },
+        { method: 'UPI', amount: 2400, reference: '4412' },
+      ]);
+    });
+
+    it('refuses a split whose parts disagree with the amount being recorded', async () => {
+      await expect(
+        service.updatePayment(
+          'order-1',
+          {
+            paymentStatus: 'PAID',
+            paidAmount: 5000,
+            payments: [
+              { method: 'CASH', amount: 2000 },
+              { method: 'UPI', amount: 2400 },
+            ],
+          },
+          'admin-1',
+        ),
+      ).rejects.toThrow(/add up to 4400/);
+      expect(prisma.order.update).not.toHaveBeenCalled();
+    });
+
+    it('clears a split when the order is no longer paid', async () => {
+      await service.updatePayment(
+        'order-1',
+        { paymentStatus: 'PENDING' },
+        'admin-1',
+      );
+      expect(prisma.order.update.mock.calls[0][0].data.paymentSplits).toBe(
+        Prisma.DbNull,
+      );
+    });
+
     it('does not bill an order that was not marked paid', async () => {
       await service.updatePayment(
         'order-1',

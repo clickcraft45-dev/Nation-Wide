@@ -26,6 +26,9 @@ export function toOrderDto(order: OrderWithShipments): OrderDto {
     quoteId: order.quote?.id ?? null,
     paymentStatus: order.paymentStatus,
     paymentMethod: order.paymentMethod,
+    paymentSplits: Array.isArray(order.paymentSplits)
+      ? (order.paymentSplits as unknown as OrderDto['paymentSplits'])
+      : null,
     paidAmount: order.paidAmount ? order.paidAmount : null,
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     paymentPayerName: order.paymentPayerName,

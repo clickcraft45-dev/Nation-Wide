@@ -365,6 +365,40 @@ export class OrdersService {
     // is validated and its redemption counted here, against the database, never taken on trust
     // from whatever the admin screen previewed. paidAmount stays exactly what the admin typed —
     // it is the money that actually changed hands — and the discount is recorded beside it.
+    // A split payment: the parts are the money that came in, so their sum is the amount paid and
+    // the largest part names the method. A paidAmount sent beside them must agree.
+    const parts =
+      dto.paymentStatus === 'PAID' && dto.payments && dto.payments.length > 1
+        ? dto.payments.map((part) => ({
+            method: part.method,
+            amount: round2(part.amount),
+            ...(part.reference?.trim()
+              ? { reference: part.reference.trim() }
+              : {}),
+          }))
+        : null;
+    const splitTotal = parts
+      ? round2(parts.reduce((sum, part) => sum + part.amount, 0))
+      : null;
+    if (
+      splitTotal !== null &&
+      dto.paidAmount !== undefined &&
+      Math.abs(splitTotal - dto.paidAmount) > 0.01
+    ) {
+      throw new BadRequestException(
+        `The parts add up to ${splitTotal}, not the ${dto.paidAmount} being recorded`,
+      );
+    }
+    const single =
+      dto.paymentStatus === 'PAID' && dto.payments?.length === 1
+        ? dto.payments[0]
+        : null;
+    const paidAmount =
+      splitTotal ?? (single ? round2(single.amount) : dto.paidAmount);
+    const paymentMethod = parts
+      ? [...parts].sort((a, b) => b.amount - a.amount)[0].method
+      : (single?.method ?? dto.paymentMethod);
+
     const coupon =
       dto.paymentStatus === 'PAID' && dto.couponCode
         ? await this.coupons.redeem(dto.couponCode)
@@ -374,8 +408,13 @@ export class OrdersService {
       where: { id },
       data: {
         paymentStatus: dto.paymentStatus,
-        paymentMethod: dto.paymentMethod,
-        paidAmount: dto.paymentStatus === 'PAID' ? dto.paidAmount : null,
+        paymentMethod,
+        // A split belongs to the payment it describes: recorded on PAID, cleared otherwise.
+        paymentSplits:
+          parts && dto.paymentStatus === 'PAID'
+            ? (parts as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+        paidAmount: dto.paymentStatus === 'PAID' ? paidAmount : null,
         paidAt: dto.paymentStatus === 'PAID' ? new Date() : null,
         paymentMarkedByAdminId: actorId,
         // Who paid and why it is worth noting stay with the payment they describe, so flipping
@@ -428,9 +467,10 @@ export class OrdersService {
         },
         after: {
           paymentStatus: dto.paymentStatus,
-          paymentMethod: dto.paymentMethod ?? null,
+          paymentMethod: paymentMethod ?? null,
+          paymentSplits: parts,
           paidAmount:
-            dto.paymentStatus === 'PAID' ? (dto.paidAmount ?? null) : null,
+            dto.paymentStatus === 'PAID' ? (paidAmount ?? null) : null,
           paymentPayerName:
             dto.paymentStatus === 'PAID'
               ? (dto.paymentPayerName ?? null)

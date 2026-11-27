@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import type { CouponDto, OrderDto, PaymentMethodCode } from "@nationwide/shared-types";
+import { Plus, Trash2 } from "lucide-react";
+import type { CouponDto, OrderDto, OrderPaymentSplitDto, PaymentMethodCode } from "@nationwide/shared-types";
 import { isCouponUsable } from "@nationwide/shared-types";
 import { apiClient } from "@/lib/api-client";
 import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
@@ -9,15 +10,24 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
 
-const METHODS: { value: PaymentMethodCode; label: string }[] = [
+type ManualMethod = "CASH" | "UPI" | "BANK_TRANSFER";
+
+const METHODS: { value: ManualMethod; label: string }[] = [
   { value: "CASH", label: "Cash" },
   { value: "UPI", label: "UPI" },
   { value: "BANK_TRANSFER", label: "Bank Transfer" },
 ];
 
+/** One part of a split payment as typed: strings, so a half-typed "2." is kept. */
+type PartForm = { method: ManualMethod; amount: string; reference: string };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export interface MarkPaidDetails {
   method: PaymentMethodCode;
   amount: number;
+  /** Two or more parts when the payment came in more than one way; they add up to `amount`. */
+  payments?: OrderPaymentSplitDto[];
   payerName?: string;
   note?: string;
   /** A discount code to apply. The server re-checks it — this is only what was typed. */
@@ -44,7 +54,11 @@ export function MarkPaidDialog({
   onConfirm: (details: MarkPaidDetails) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [method, setMethod] = useState<PaymentMethodCode>("CASH");
+  const [method, setMethod] = useState<ManualMethod | "SPLIT">("CASH");
+  const [parts, setParts] = useState<PartForm[]>([
+    { method: "CASH", amount: "", reference: "" },
+    { method: "UPI", amount: "", reference: "" },
+  ]);
   const [amount, setAmount] = useState(order.paidAmount?.toString() ?? "");
   const [payerName, setPayerName] = useState(order.customerName ?? "");
   const [note, setNote] = useState("");
@@ -67,6 +81,26 @@ export function MarkPaidDialog({
   const usableCoupon = matchedCoupon && isCouponUsable(matchedCoupon) ? matchedCoupon : null;
   const discount = usableCoupon?.discountAmount ?? 0;
   const payable = Math.max(Number(amount || 0) - discount, 0);
+  // What the split must add up to: the money collected, after any coupon.
+  const collect = round2(usableCoupon ? payable : Number(amount || 0));
+  const isSplit = method === "SPLIT";
+  const partsTotal = round2(parts.reduce((sum, part) => sum + (Number(part.amount) || 0), 0));
+  const partsGap = round2(collect - partsTotal);
+  const partsOk =
+    !isSplit || (parts.every((part) => Number(part.amount) > 0) && collect > 0 && Math.abs(partsGap) < 0.01);
+  const patchPart = (index: number, patch: Partial<PartForm>) =>
+    setParts((all) => all.map((part, i) => (i === index ? { ...part, ...patch } : part)));
+  /** Typing one of two amounts fills the other with what is left, as the partner app does. */
+  const setPartAmount = (index: number, value: string) =>
+    setParts((all) => {
+      const next = all.map((part, i) => (i === index ? { ...part, amount: value } : part));
+      if (next.length === 2 && collect > 0) {
+        const rest = round2(collect - (Number(value) || 0));
+        const other = 1 - index;
+        if (value.trim() && rest > 0) next[other] = { ...next[other], amount: String(rest) };
+      }
+      return next;
+    });
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -93,15 +127,100 @@ export function MarkPaidDialog({
               <NativeSelect
                 id="method"
                 value={method}
-                onChange={(e) => setMethod(e.target.value as PaymentMethodCode)}
+                onChange={(e) => setMethod(e.target.value as ManualMethod | "SPLIT")}
               >
                 {METHODS.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>
                 ))}
+                <option value="SPLIT">Split (more than one method)</option>
               </NativeSelect>
             </div>
+            {isSplit && (
+              // Each way the money came in, adding up to the amount collected.
+              <fieldset className="space-y-2 rounded-lg border border-border p-3">
+                <legend className="px-1 text-sm font-medium text-foreground">Split payment</legend>
+                {parts.map((part, i) => (
+                  <div key={i} className="grid grid-cols-[7.5rem_1fr_2.5rem] items-end gap-2">
+                    <div className="space-y-1">
+                      <Label htmlFor={`split-method-${i}`} className="text-xs">
+                        Part {i + 1}
+                      </Label>
+                      <NativeSelect
+                        id={`split-method-${i}`}
+                        value={part.method}
+                        onChange={(e) => patchPart(i, { method: e.target.value as ManualMethod })}
+                      >
+                        {METHODS.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`split-amount-${i}`} className="text-xs">
+                        Amount (₹)
+                      </Label>
+                      <Input
+                        id={`split-amount-${i}`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        value={part.amount}
+                        onChange={(e) => setPartAmount(i, e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-10 w-10 p-0"
+                      aria-label={`Remove part ${i + 1}`}
+                      disabled={parts.length <= 2}
+                      onClick={() => setParts((all) => all.filter((_, j) => j !== i))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    </Button>
+                    {part.method !== "CASH" && (
+                      <Input
+                        aria-label={`Part ${i + 1} reference`}
+                        className="col-span-3"
+                        placeholder={part.method === "UPI" ? "UPI reference (optional)" : "Bank reference (optional)"}
+                        value={part.reference}
+                        onChange={(e) => patchPart(i, { reference: e.target.value })}
+                      />
+                    )}
+                  </div>
+                ))}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  {parts.length < 4 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setParts((all) => [...all, { method: "BANK_TRANSFER", amount: "", reference: "" }])
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      Add part
+                    </Button>
+                  )}
+                  <p className={`text-xs ${partsOk ? "text-muted-foreground" : "text-danger"}`} role="status">
+                    {collect <= 0
+                      ? "Enter the amount above first."
+                      : Math.abs(partsGap) < 0.01
+                        ? `Adds up to ${rupees(collect)}.`
+                        : partsGap > 0
+                          ? `${rupees(partsGap)} still to assign of ${rupees(collect)}.`
+                          : `${rupees(-partsGap)} more than the ${rupees(collect)} collected.`}
+                  </p>
+                </div>
+              </fieldset>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="coupon-code">Coupon code (optional)</Label>
               <Input
@@ -149,10 +268,21 @@ export function MarkPaidDialog({
               </DialogClose>
               <Button
                 size="sm"
-                disabled={!amount}
+                disabled={!amount || !partsOk}
                 onClick={() => {
+                  const payments = isSplit
+                    ? parts.map((part) => ({
+                        method: part.method,
+                        amount: round2(Number(part.amount)),
+                        reference: part.reference.trim() || undefined,
+                      }))
+                    : undefined;
                   onConfirm({
-                    method,
+                    // The largest part names the method of a split; the server does the same.
+                    method: isSplit
+                      ? [...payments!].sort((a, b) => b.amount - a.amount)[0].method
+                      : (method as ManualMethod),
+                    payments,
                     // The amount is the money that actually changed hands, so a discount comes
                     // off it rather than being recorded alongside the full price.
                     amount: usableCoupon ? payable : Number(amount),

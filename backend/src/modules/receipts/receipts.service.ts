@@ -100,6 +100,10 @@ export class ReceiptsService {
       // CASH is the fallback because it is what a partner collects at the door, which is the one
       // path that can reach here without an explicit method recorded.
       paymentMethod: order.paymentMethod ?? 'CASH',
+      // A split payment gets a page per method, as the door receipt does.
+      paymentSplits: Array.isArray(order.paymentSplits)
+        ? (order.paymentSplits as unknown as ReceiptSplit[])
+        : null,
       receivedAt: order.paidAt ?? new Date(),
       recipientName: order.customer.name,
       recipientPhone: dialablePhone(order.customer.phone) ?? '',

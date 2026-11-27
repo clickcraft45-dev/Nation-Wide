@@ -2392,6 +2392,8 @@ export class PickupRequestsService {
                   // in the customer's dues and on the office's books.
                   paymentStatus: 'PENDING' as const,
                   paymentMethod: pickupRequest.paymentMethod,
+                  // Cash + UPI taken at the door shows on the order as such.
+                  paymentSplits: pickupRequest.paymentSplits ?? undefined,
                   paidAmount: pickupRequest.collectedAmount,
                   paidAt: pickupRequest.paymentCollectedAt,
                   dueAmount: round2(
@@ -2404,6 +2406,8 @@ export class PickupRequestsService {
               : {
                   paymentStatus: 'PAID' as const,
                   paymentMethod: pickupRequest.paymentMethod,
+                  // Cash + UPI taken at the door shows on the order as such.
+                  paymentSplits: pickupRequest.paymentSplits ?? undefined,
                   paidAmount: pickupRequest.collectedAmount ?? finalPrice,
                   paidAt: pickupRequest.paymentCollectedAt,
                   paymentMarkedByAdminId: partnerId,

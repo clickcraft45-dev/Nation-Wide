@@ -232,6 +232,11 @@ model Order {
   // needs a real transaction ledger.
   paymentStatus          PaymentStatus  @default(PENDING) @map("payment_status")
   paymentMethod          PaymentMethod? @map("payment_method")
+  /// How the money came in when more than one way was used (cash and UPI, say):
+  /// [{ method, amount, reference? }], summing to paidAmount, paymentMethod being the largest
+  /// part. Null for a single method. Set by an admin marking it paid, or copied from the pickup
+  /// when the partner took a split payment at the door.
+  paymentSplits          Json?          @map("payment_splits")
   paidAmount             Float?         @map("paid_amount")
   paidAt                 DateTime?      @map("paid_at")
   paymentMarkedByAdminId String?        @map("payment_marked_by_admin_id")

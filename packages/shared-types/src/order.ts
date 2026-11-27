@@ -23,6 +23,14 @@ export interface ShipmentSummaryDto {
   externalTrackingNumber: string | null;
 }
 
+/** One part of a payment taken more than one way: cash, UPI or a bank transfer. */
+export interface OrderPaymentSplitDto {
+  method: PaymentMethodCode;
+  amount: number;
+  /** UPI or bank reference, when there is one. */
+  reference?: string | null;
+}
+
 export interface OrderDto {
   id: string;
   customerId: string;
@@ -36,6 +44,8 @@ export interface OrderDto {
   quoteId: string | null;
   paymentStatus: PaymentStatusCode;
   paymentMethod: PaymentMethodCode | null;
+  /** Each method's share when the payment was split; null for a single method. */
+  paymentSplits: OrderPaymentSplitDto[] | null;
   paidAmount: number | null;
   paidAt: string | null; // ISO 8601
   /** Who handed the money over, and anything worth recording about how it was paid. */
@@ -114,6 +124,8 @@ export interface UpdateOrderPaymentDto {
   paymentStatus: PaymentStatusCode;
   paymentMethod?: PaymentMethodCode;
   paidAmount?: number;
+  /** Two or more parts for a split payment; paidAmount and paymentMethod then follow from them. */
+  payments?: OrderPaymentSplitDto[];
   /** A discount code to apply; the server validates it and records what it took off. */
   couponCode?: string;
   /** Who paid, and a free-text note — both kept on PAID. */

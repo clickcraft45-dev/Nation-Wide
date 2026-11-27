@@ -23,6 +23,26 @@ import { MarkPaidDialog, type MarkPaidDetails } from "@/components/payments/mark
 import { RefundDialog } from "@/components/payments/refund-dialog";
 import { OnlinePaymentsReview } from "@/components/payments/online-payments-review";
 import { UpiSettingsCard } from "@/components/payments/upi-settings-card";
+import { NativeSelect } from "@/components/ui/select";
+import { DateField } from "@/components/ui/date-field";
+import {
+  describeOrderPayment,
+  matchesMethod,
+  type MethodFilter,
+} from "@/components/payments/payment-method-label";
+
+const METHOD_FILTERS: { value: MethodFilter; label: string }[] = [
+  { value: "", label: "All methods" },
+  { value: "CASH", label: "Cash" },
+  { value: "UPI", label: "UPI" },
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+  { value: "RAZORPAY", label: "Online" },
+  { value: "SPLIT", label: "Split payments" },
+];
+
+/** The calendar day (India time) a payment landed on, as YYYY-MM-DD. */
+const paidDay = (iso: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
 
 // The four states a payment can be in, as one row of choices rather than a dropdown: there are
 // only ever these five options, and the count of each is what an admin is scanning for.
@@ -42,6 +62,10 @@ export default function AdminPaymentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
+  // How the money came in, and when: for counting the day's cash, or finding a UPI payment.
+  const [methodFilter, setMethodFilter] = useState<MethodFilter>("");
+  const [paidFrom, setPaidFrom] = useState("");
+  const [paidTo, setPaidTo] = useState("");
   const { showToast } = useToast();
 
   function load() {
@@ -68,6 +92,14 @@ export default function AdminPaymentsPage() {
   const filtered = useMemo(() => {
     let result = orders;
     if (statusFilter) result = result.filter((o) => o.paymentStatus === statusFilter);
+    if (methodFilter) result = result.filter((o) => o.paidAt && matchesMethod(o, methodFilter));
+    if (paidFrom || paidTo) {
+      result = result.filter((o) => {
+        if (!o.paidAt) return false;
+        const day = paidDay(o.paidAt);
+        return (!paidFrom || day >= paidFrom) && (!paidTo || day <= paidTo);
+      });
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       result = result.filter(
@@ -77,7 +109,21 @@ export default function AdminPaymentsPage() {
       );
     }
     return result;
-  }, [orders, search, statusFilter]);
+  }, [orders, search, statusFilter, methodFilter, paidFrom, paidTo]);
+
+  // The money in the rows shown, so a filtered view (today's cash, say) is also its total.
+  const filteredTotal = useMemo(
+    () =>
+      filtered.reduce((sum, o) => {
+        if (o.paidAmount == null) return sum;
+        if (methodFilter && methodFilter !== "SPLIT" && o.paymentSplits && o.paymentSplits.length > 1) {
+          return sum + o.paymentSplits.filter((p) => p.method === methodFilter).reduce((s, p) => s + p.amount, 0);
+        }
+        return sum + o.paidAmount;
+      }, 0),
+    [filtered, methodFilter],
+  );
+  const anyFilter = Boolean(statusFilter || methodFilter || paidFrom || paidTo || search.trim());
 
   async function markPaid(id: string, details: MarkPaidDetails) {
     try {
@@ -85,6 +131,7 @@ export default function AdminPaymentsPage() {
         paymentStatus: "PAID",
         paymentMethod: details.method,
         paidAmount: details.amount,
+        payments: details.payments,
         paymentPayerName: details.payerName,
         paymentNote: details.note,
         couponCode: details.couponCode,
@@ -143,6 +190,60 @@ export default function AdminPaymentsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-48 space-y-1">
+          <label htmlFor="payments-method" className="block text-xs font-medium text-muted-foreground">
+            Method
+          </label>
+          <NativeSelect
+            id="payments-method"
+            value={methodFilter}
+            onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
+          >
+            {METHOD_FILTERS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="w-44 space-y-1">
+          <label htmlFor="payments-from" className="block text-xs font-medium text-muted-foreground">
+            Paid from
+          </label>
+          <DateField id="payments-from" title="Paid from" value={paidFrom} onChange={setPaidFrom} clearable />
+        </div>
+        <div className="w-44 space-y-1">
+          <label htmlFor="payments-to" className="block text-xs font-medium text-muted-foreground">
+            Paid to
+          </label>
+          <DateField id="payments-to" title="Paid to" value={paidTo} onChange={setPaidTo} clearable />
+        </div>
+        {anyFilter && (
+          <p className="pb-2 text-sm text-muted-foreground">
+            {filtered.length} {filtered.length === 1 ? "payment" : "payments"} ·{" "}
+            <span className="font-semibold tabular-nums text-foreground">
+              ₹{filteredTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+            </span>
+            {methodFilter && methodFilter !== "SPLIT" ? " by this method" : " collected"}
+          </p>
+        )}
+        {(methodFilter || paidFrom || paidTo) && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mb-1"
+            onClick={() => {
+              setMethodFilter("");
+              setPaidFrom("");
+              setPaidTo("");
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
+
       {isLoading && <TableSkeleton columns={7} />}
 
       {!isLoading && error && <ErrorState message={error} onRetry={load} />}
@@ -181,9 +282,7 @@ export default function AdminPaymentsPage() {
                       ? `₹${o.refundedAmount.toLocaleString("en-IN")}`
                       : "—"}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {o.paymentMethod ?? "—"}
-                  </TableCell>
+                  <TableCell className="text-muted-foreground">{describeOrderPayment(o)}</TableCell>
                   <TableCell>
                     <PaymentStatusBadge status={o.paymentStatus} />
                   </TableCell>
