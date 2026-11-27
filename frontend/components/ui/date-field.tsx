@@ -165,9 +165,13 @@ export function DateField({
             id={popoverId}
             role="dialog"
             aria-label={title}
-            className="fixed z-50 w-76 max-w-[calc(100vw-1rem)]"
+            // z-70: above dialogs (z-50), as the Select list is.
+            className="fixed z-70 w-76 max-w-[calc(100vw-1rem)]"
             // Hidden until measured and placed, so it never flashes at the top-left corner.
-            style={{ top: 0, left: 0, visibility: "hidden" }}
+            // pointerEvents: a modal dialog sets pointer-events:none on <body>, where this is
+            // portalled, so inside a dialog (Reschedule pickup) no day could be clicked. Radix still
+            // counts clicks here as inside the dialog: it follows the React tree, which this is in.
+            style={{ top: 0, left: 0, visibility: "hidden", pointerEvents: "auto" }}
           >
             <Calendar
               {...calendarProps}

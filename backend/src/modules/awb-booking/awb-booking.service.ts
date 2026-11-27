@@ -122,11 +122,14 @@ export class AwbBookingService {
       placeholders,
       account.dialect,
     );
+    const shown = redactPayload(payload);
+    // Said in words after redacting, which would otherwise report the placeholder text as a
+    // "0 KB" image and look like an empty photo.
     if (sheet.attachKycPhotos) {
-      payload.KYCImage = '<first ID photo from the pickup, added at booking>';
-      payload.KYCImage1 = '<second ID photo from the pickup, added at booking>';
+      shown.KYCImage = '<first ID photo from the pickup, attached at booking>';
+      shown.KYCImage1 = '<second ID photo from the pickup, if there is one>';
     }
-    return { url: account.url, payload: redactPayload(payload) };
+    return { url: account.url, payload: shown };
   }
 
   async book(

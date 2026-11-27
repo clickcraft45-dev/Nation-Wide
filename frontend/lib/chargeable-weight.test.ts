@@ -21,4 +21,9 @@ describe("chargeable weight", () => {
   it("charges a document envelope with no dimensions on its weight", () => {
     expect(chargeableWeightKg([{ weightKg: 0.5 }])).toBe(0.5);
   });
+
+  it("rounds each box up to the next whole kilo: 30.1 kg is charged as 31", () => {
+    expect(boxChargeableWeightKg({ weightKg: 30.1 })).toBe(31);
+    expect(chargeableWeightKg([{ weightKg: 30.1 }, { weightKg: 20.2 }])).toBe(52);
+  });
 });

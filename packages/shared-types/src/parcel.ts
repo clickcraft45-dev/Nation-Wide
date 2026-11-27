@@ -62,9 +62,17 @@ export interface SavedRecipientDto extends PickupRecipientDto {
   lastItems: ShipmentItemDto[] | null;
 }
 
+/** A consignee found by the admin search across every booking, with whose booking it was on. */
+export interface ConsigneeSuggestionDto extends SavedRecipientDto {
+  customerId: string;
+  customerName: string;
+}
+
 /** Everything a booking form can prefill for one customer. */
 export interface AddressBookDto {
   lastPickup: SavedPickupAddressDto | null;
+  /** Every distinct place this customer has had a pickup from, newest first. */
+  pickupAddresses: SavedPickupAddressDto[];
   recipients: SavedRecipientDto[];
   savedItems: SavedItemDto[];
 }
@@ -77,17 +85,32 @@ export function volumetricWeightKg(pkg: ParcelPackageDto): number {
   return (pkg.lengthCm * pkg.widthCm * pkg.heightCm) / VOLUMETRIC_DIVISOR;
 }
 
-/** One box's chargeable weight: the greater of what it weighs and what it measures. */
+/**
+ * A box's weight as it is charged: rounded UP to the next whole kilo (30.1 kg is charged as 31),
+ * as the carriers bill each piece. Only a light envelope keeps the half-kilo step (0.3 kg is
+ * charged as 0.5), so a document still prices on the 0.5 kg slab rather than jumping to 1 kg.
+ * toFixed strips float noise first, so 31.000000001 stays 31.
+ */
+export function roundUpBoxWeightKg(kg: number): number {
+  const w = Number(kg.toFixed(6));
+  if (!(w > 0)) return 0;
+  if (w <= 0.5) return 0.5;
+  return Math.ceil(w);
+}
+
+/**
+ * One box's chargeable weight: the greater of what it weighs and what it measures, rounded up to
+ * the next whole kilo (see roundUpBoxWeightKg).
+ */
 export function boxChargeableWeightKg(pkg: ParcelPackageDto): number {
-  return Math.max(pkg.weightKg, volumetricWeightKg(pkg));
+  return roundUpBoxWeightKg(Math.max(pkg.weightKg, volumetricWeightKg(pkg)));
 }
 
 /**
  * What the shipment is priced on: each box charged at the greater of its actual and volumetric
- * weight, summed. A 25 kg box that measures 30 kg counts 30; a 30 kg box that measures 25 kg
- * counts 30; the two together are charged 60 kg. Rounded UP to 2 decimals — never under-charge by a rounding hair, and the API
- * accepts at most 2 decimal places. Shared by the browser (to preview) and the server (to price),
- * so the two cannot disagree.
+ * weight, rounded up to the next whole kilo, then summed. A 25 kg box that measures 30 kg counts
+ * 30; boxes of 30.1 kg and 20.2 kg count 31 + 21 = 52. Shared by the browser (to preview) and the
+ * server (to price), so the two cannot disagree.
  */
 export function chargeableWeightKg(packages: ParcelPackageDto[]): number {
   const total = packages.reduce(

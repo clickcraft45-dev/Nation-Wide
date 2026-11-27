@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type {
+  ConsigneeSuggestionDto,
+  SavedPickupAddressDto,
   AddressBookDto,
   SavedItemDto,
   ShipmentItemDto,
@@ -39,15 +41,55 @@ function toSavedItemDto(item: {
  * the new default the moment it is used. Contents are the exception — they get a real table
  * (SavedItem) because the customer edits and deletes them directly.
  */
+const RECENT_PICKUP_ADDRESSES = 20;
+const CONSIGNEE_RESULTS = 25;
+
+function toPickupAddress(p: {
+  pickupContactName: string;
+  pickupContactPhone: string;
+  pickupAddressLine1: string;
+  pickupAddressLine2: string | null;
+  pickupCity: string;
+  pickupState: string;
+  pickupPostalCode: string;
+  pickupLatitude: number | null;
+  pickupLongitude: number | null;
+}): SavedPickupAddressDto {
+  return {
+    contactName: p.pickupContactName,
+    contactPhone: p.pickupContactPhone,
+    addressLine1: p.pickupAddressLine1,
+    addressLine2: p.pickupAddressLine2,
+    city: p.pickupCity,
+    state: p.pickupState,
+    postalCode: p.pickupPostalCode,
+    latitude: p.pickupLatitude,
+    longitude: p.pickupLongitude,
+  };
+}
+
 @Injectable()
 export class AddressBookService {
   constructor(private readonly prisma: PrismaService) {}
 
   async get(customerId: string): Promise<AddressBookDto> {
-    const [lastPickup, recipients, savedItems] = await Promise.all([
+    const [lastPickup, pickups, recipients, savedItems] = await Promise.all([
       this.prisma.pickupRequest.findFirst({
         where: { customerId, dropAtWarehouse: false },
         orderBy: { createdAt: 'desc' },
+      }),
+      // Every place they have been collected from, so a second warehouse or a relative's house
+      // can be picked again rather than retyped.
+      this.prisma.pickupRequest.findMany({
+        where: { customerId, dropAtWarehouse: false },
+        orderBy: { createdAt: 'desc' },
+        distinct: [
+          'pickupContactName',
+          'pickupContactPhone',
+          'pickupAddressLine1',
+          'pickupPostalCode',
+        ],
+        take: RECENT_PICKUP_ADDRESSES,
       }),
       this.prisma.quote.findMany({
         where: { customerId, destAddressLine1: { not: null } },
@@ -68,19 +110,8 @@ export class AddressBookService {
     ]);
 
     return {
-      lastPickup: lastPickup
-        ? {
-            contactName: lastPickup.pickupContactName,
-            contactPhone: lastPickup.pickupContactPhone,
-            addressLine1: lastPickup.pickupAddressLine1,
-            addressLine2: lastPickup.pickupAddressLine2,
-            city: lastPickup.pickupCity,
-            state: lastPickup.pickupState,
-            postalCode: lastPickup.pickupPostalCode,
-            latitude: lastPickup.pickupLatitude,
-            longitude: lastPickup.pickupLongitude,
-          }
-        : null,
+      lastPickup: lastPickup ? toPickupAddress(lastPickup) : null,
+      pickupAddresses: pickups.map(toPickupAddress),
       recipients: recipients.map((q) => ({
         // What went to this address last time, so picking the name brings the goods back.
         lastItems: (q.items as ShipmentItemDto[] | null) ?? null,
@@ -95,6 +126,50 @@ export class AddressBookService {
       })),
       savedItems: savedItems.map(toSavedItemDto),
     };
+  }
+
+  /**
+   * Consignees across every booking, for the admin typing a name, phone or PIN on the AWB and
+   * order screens: the matching delivery addresses, newest first, one per distinct address.
+   */
+  async searchConsignees(query: string): Promise<ConsigneeSuggestionDto[]> {
+    const q = query.trim();
+    if (q.length < 2) return [];
+    const digits = q.replace(/\D/g, '');
+    const rows = await this.prisma.quote.findMany({
+      where: {
+        destAddressLine1: { not: null },
+        OR: [
+          { destName: { contains: q, mode: 'insensitive' } },
+          { destCity: { contains: q, mode: 'insensitive' } },
+          { destPostalCode: { startsWith: q, mode: 'insensitive' } },
+          ...(digits.length >= 4 ? [{ destPhone: { contains: digits } }] : []),
+        ],
+      },
+      orderBy: { updatedAt: 'desc' },
+      distinct: [
+        'destName',
+        'destPhone',
+        'destAddressLine1',
+        'destPostalCode',
+        'destCountry',
+      ],
+      take: CONSIGNEE_RESULTS,
+      include: { customer: { select: { name: true } } },
+    });
+    return rows.map((q) => ({
+      customerId: q.customerId,
+      customerName: q.customer.name,
+      lastItems: (q.items as ShipmentItemDto[] | null) ?? null,
+      name: q.destName ?? '',
+      phone: q.destPhone ?? '',
+      addressLine1: q.destAddressLine1 ?? '',
+      addressLine2: q.destAddressLine2,
+      city: q.destCity ?? '',
+      state: q.destState ?? '',
+      postalCode: q.destPostalCode ?? '',
+      country: q.destCountry,
+    }));
   }
 
   /** Remembers what was just shipped — an existing description is updated with the new value. */

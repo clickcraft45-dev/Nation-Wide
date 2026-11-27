@@ -525,15 +525,34 @@ export function parseAwbEntryResponse(body: string): ParsedAwbEntryResponse {
     text('ResponseCode').toUpperCase() === 'RT01' &&
     /success/i.test(text('Status')) &&
     Boolean(awbNo);
+  // The provider's own reasons ("Invalid User ID / Password", "Invalid HSN code in row 2") come in
+  // an Error list; they are what staff need to see, ahead of the bare status codes.
+  const reasons = (Array.isArray(r.Error) ? r.Error : [])
+    .map((e: unknown) => {
+      const d =
+        e && typeof e === 'object'
+          ? (e as Record<string, unknown>).Description
+          : undefined;
+      return typeof d === 'string' || typeof d === 'number'
+        ? String(d).trim()
+        : '';
+    })
+    .filter(Boolean);
   const message = ok
     ? null
     : r.RefNoExists === true || r.RefNoExists === 'true'
       ? 'The provider already has a booking with this reference no. Use a new one, or find that AWB on their portal.'
       : [
+          ...reasons,
           text('APIError'),
           text('APIStatus'),
-          text('Status'),
-          text('ErrorCode') !== '0' ? text('ErrorCode') : '',
+          // The bare "Fail · 1" says nothing once a reason is given.
+          reasons.length ? '' : text('Status'),
+          reasons.length
+            ? ''
+            : text('ErrorCode') !== '0'
+              ? text('ErrorCode')
+              : '',
         ]
           .filter(Boolean)
           .join(' · ') || 'The provider did not book it and gave no reason.';

@@ -496,3 +496,36 @@ describe('ICL dialect', () => {
     expect(r.message).toMatch(/already has a booking with this reference/);
   });
 });
+
+describe('a refused booking says why', () => {
+  it("shows the provider's own reason instead of the bare status codes", () => {
+    const r = parseAwbEntryResponse(
+      JSON.stringify({
+        ResponseCode: 'TD01',
+        Status: 'Fail',
+        ErrorCode: '1',
+        APIError: '',
+        Error: [{ Description: 'Invalid User ID / Password' }],
+      }),
+    );
+    expect(r.ok).toBe(false);
+    expect(r.message).toBe('Invalid User ID / Password');
+  });
+
+  it('lists every reason, e.g. a bad item line', () => {
+    const r = parseAwbEntryResponse(
+      JSON.stringify({
+        ResponseCode: 'TD01',
+        Status: 'Fail',
+        ErrorCode: '1',
+        Error: [
+          { Description: 'Invalid HSN Code in Performa row 1' },
+          { Description: 'Weight is required' },
+        ],
+      }),
+    );
+    expect(r.message).toBe(
+      'Invalid HSN Code in Performa row 1 · Weight is required',
+    );
+  });
+});

@@ -14,6 +14,7 @@ import {
   AWB_UPS_FIELDS,
   VOLUMETRIC_DIVISOR,
   type AddressBookDto,
+  type ConsigneeSuggestionDto,
   type AwbBookingDto,
   type AwbContentLine,
   type AwbGstDetails,
@@ -49,6 +50,7 @@ import {
   useAwbSuggestions,
 } from "@/components/orders/awb-lookups";
 import { missingFields, pieceCountOf, readDefaults, saveDefaults, sheetFromOrder, weightsOf } from "@/components/orders/awb-sheet";
+import { SuggestionList } from "@/components/ui/suggestion-list";
 
 /*
  * The AWB entry sheet, laid out like the Xpresion AWB Entry screen staff already use: account,
@@ -496,6 +498,25 @@ export function AwbBookingPanel({
     }));
   }
 
+  /** Customers matching what is typed as the shipper's name, phone or email. */
+  async function searchShippers(q: string): Promise<CustomerDto[]> {
+    const params = new URLSearchParams({ page: "1", pageSize: "20", search: q });
+    return apiClient.get<CustomerDto[]>(`/customers?${params.toString()}`);
+  }
+
+  async function pickShipperFromSuggestion(c: CustomerDto) {
+    const book = await apiClient.get<AddressBookDto>(`/customers/${c.id}/address-book`).catch(() => null);
+    pickShipper(c, book);
+  }
+
+  /** Every consignee shipped to before matching the name, phone or PIN; this shipper's first. */
+  async function searchConsignees(q: string): Promise<ConsigneeSuggestionDto[]> {
+    const found = await apiClient.get<ConsigneeSuggestionDto[]>(`/admin/consignees?q=${encodeURIComponent(q)}`);
+    return shipperCustomerId
+      ? [...found.filter((r) => r.customerId === shipperCustomerId), ...found.filter((r) => r.customerId !== shipperCustomerId)]
+      : found;
+  }
+
   function pickConsignee(r: SavedRecipientDto) {
     const code = r.country.length === 2 ? r.country.toUpperCase() : (suggestions.countries.find((c) => c.name.toLowerCase() === r.country.toLowerCase())?.code ?? "");
     update((s) => ({
@@ -704,6 +725,26 @@ export function AwbBookingPanel({
         )}
         <div className="col-span-2 flex items-end gap-2">
           {text("name", "Company name", { required: req, className: "flex-1" })}
+          {/* Typing a name, phone or PIN offers saved records, one per line; picking fills them in. */}
+          {which === "shipper" && (
+            <SuggestionList<CustomerDto>
+              inputId={id("name")}
+              query={p.name}
+              search={searchShippers}
+              cells={(c) => [c.name, c.phone, c.email, c.address]}
+              getKey={(c) => c.id}
+              onPick={(c) => void pickShipperFromSuggestion(c)}
+            />
+          )}
+          {which === "consignee" && (
+            <SuggestionList<ConsigneeSuggestionDto>
+              inputId={id("name")}
+              query={p.name}
+              search={searchConsignees}
+              cells={(r) => [r.name, r.postalCode, r.country, r.phone, r.city, r.state, r.addressLine1]}
+              onPick={pickConsignee}
+            />
+          )}
           {which !== "buyer" && (
             <LookupButton label={which === "shipper" ? "Find the shipper among customers" : "Find the consignee among saved recipients"} onClick={() => setLookup(which)} />
           )}

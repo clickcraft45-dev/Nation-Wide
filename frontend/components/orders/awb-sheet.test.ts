@@ -137,7 +137,8 @@ describe("AWB sheet helpers", () => {
     const rows = [{ count: "3", weightKg: "2", lengthCm: "40", widthCm: "30", heightCm: "20" }];
     expect(pieceCountOf(rows[0])).toBe(3);
     expect(pieceCountOf({ count: "0", weightKg: "", lengthCm: "", widthCm: "", heightCm: "" })).toBe(1);
-    expect(weightsOf(rows)).toMatchObject({ actual: 6, volumetric: 14.4, chargeable: 14.4 });
+    // Each piece is charged at its own weight rounded up to the next kilo: 4.8 kg volumetric is 5.
+    expect(weightsOf(rows)).toMatchObject({ actual: 6, volumetric: 14.4, chargeable: 15 });
   });
 
   it("works out weights", () => {

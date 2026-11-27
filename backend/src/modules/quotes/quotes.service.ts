@@ -12,7 +12,10 @@ import {
   type QuoteReviewReasonCode,
   type QuoteStatusCode,
 } from '@nationwide/shared-types';
-import { chargeableWeightKg } from '@nationwide/shared-types';
+import {
+  chargeableWeightKg,
+  roundUpBoxWeightKg,
+} from '@nationwide/shared-types';
 import { PrismaService } from '../../database/prisma.service';
 import { cleanItems, cleanPackages } from '../../common/dto/parcel.dto';
 import { resolvePagination } from '../../common/utils/pagination.util';
@@ -70,9 +73,10 @@ export class QuotesService {
     }
 
     // Never trust a client-computed weight when the boxes themselves are here.
+    // A weight typed without boxes is one box, rounded up the same way (30.1 kg is charged as 31).
     const weightKg = dto.packages
       ? chargeableWeightKg(dto.packages)
-      : dto.weightKg;
+      : roundUpBoxWeightKg(dto.weightKg);
 
     const manualReviewReason = this.classifyManualReview(
       dto.shipmentType,

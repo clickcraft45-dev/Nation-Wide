@@ -83,10 +83,18 @@ describe('chargeableWeightKg', () => {
     ).toBe(12.5);
   });
 
-  it('rounds up to the cent, never down, and ignores float noise', () => {
-    expect(chargeableWeightKg([{ weightKg: 1.001 }])).toBe(1.01);
-    expect(chargeableWeightKg([{ weightKg: 0.1 }, { weightKg: 0.2 }])).toBe(
-      0.3,
+  it('rounds each box up to the next whole kilo, never down, ignoring float noise', () => {
+    expect(chargeableWeightKg([{ weightKg: 30.1 }])).toBe(31);
+    expect(chargeableWeightKg([{ weightKg: 1.001 }])).toBe(2);
+    expect(chargeableWeightKg([{ weightKg: 31.000000001 }])).toBe(31);
+    // Per box, then added: 31 + 21.
+    expect(chargeableWeightKg([{ weightKg: 30.1 }, { weightKg: 20.2 }])).toBe(
+      52,
     );
+  });
+
+  it('keeps the half-kilo step for a light envelope', () => {
+    expect(chargeableWeightKg([{ weightKg: 0.3 }])).toBe(0.5);
+    expect(chargeableWeightKg([{ weightKg: 0.7 }])).toBe(1);
   });
 });

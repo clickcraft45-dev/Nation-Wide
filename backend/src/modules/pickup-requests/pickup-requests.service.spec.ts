@@ -1420,11 +1420,12 @@ describe('PickupRequestsService', () => {
           }),
         }),
       );
-      expect(notificationsService.enqueue).toHaveBeenCalledWith(
+      // No "weighed and verified, amount payable" message goes to the customer any more.
+      expect(notificationsService.enqueue).not.toHaveBeenCalledWith(
         'customer-1',
         'WHATSAPP',
         'pickup_verification_complete',
-        { verifiedPrice: '970' },
+        expect.anything(),
       );
     });
 

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock, Link2, Truck, UserRound, Warehouse } from "lucide-react";
 import type {
   AddressBookDto,
+  SavedPickupAddressDto,
   B2bOrderResultDto,
   CountryDto,
   CustomerDto,
@@ -31,6 +32,7 @@ import { PartnerPicker } from "@/components/shipment/partner-picker";
 import { searchCountries } from "@/lib/country-search";
 import { cn } from "@/lib/utils/cn";
 import { useFormDraft } from "@/lib/drafts";
+import { SuggestionList } from "@/components/ui/suggestion-list";
 
 const TIME_SLOTS: { value: PickupTimeSlot; label: string }[] = [
   { value: "09:00-12:00", label: "9:00 AM - 12:00 PM" },
@@ -109,6 +111,8 @@ export default function AdminNewOrderPage() {
   // --- Booking ---
   const [pickup, setPickup] = useState<PickupForm>(emptyPickup);
   const [pickupLocation, setPickupLocation] = useState<{ lat: number; lng: number } | null>(null);
+  // Every place this customer has been collected from, newest first.
+  const [savedPickups, setSavedPickups] = useState<SavedPickupAddressDto[]>([]);
   const [isResolvingLink, setIsResolvingLink] = useState(false);
   const [linkNote, setLinkNote] = useState<string | null>(null);
   const [partnerId, setPartnerId] = useState<string | null>(null);
@@ -246,27 +250,40 @@ export default function AdminNewOrderPage() {
     setCustomer(selected);
     setPickup({ ...emptyPickup, contactName: selected.name, contactPhone: selected.phone });
     setPickupLocation(null);
+    setSavedPickups([]);
     const book = await apiClient
       .get<AddressBookDto>(`/customers/${selected.id}/address-book`)
       .catch(() => null);
     if (!book) return;
-    const last = book.lastPickup;
-    if (last) {
-      setPickup((p) => ({
-        ...p,
-        contactName: last.contactName,
-        contactPhone: last.contactPhone,
-        addressLine1: last.addressLine1,
-        addressLine2: last.addressLine2 ?? "",
-        city: last.city,
-        state: last.state,
-        postalCode: last.postalCode,
-      }));
-      if (last.latitude != null && last.longitude != null) {
-        setPickupLocation({ lat: last.latitude, lng: last.longitude });
-      }
-    }
+    setSavedPickups(book.pickupAddresses ?? []);
+    if (book.lastPickup) applySavedPickup(book.lastPickup);
   }
+
+  /** A saved pickup location, picked from the list or the suggestions: every field follows. */
+  function applySavedPickup(a: SavedPickupAddressDto) {
+    setPickup((p) => ({
+      ...p,
+      contactName: a.contactName,
+      contactPhone: a.contactPhone,
+      addressLine1: a.addressLine1,
+      addressLine2: a.addressLine2 ?? "",
+      city: a.city,
+      state: a.state,
+      postalCode: a.postalCode,
+    }));
+    setPickupLocation(a.latitude != null && a.longitude != null ? { lat: a.latitude, lng: a.longitude } : null);
+  }
+
+  /** Saved locations matching a name, phone, address, city or PIN being typed. */
+  const matchSavedPickups = (q: string) => {
+    const t = q.trim().toLowerCase();
+    return savedPickups.filter((a) =>
+      [a.contactName, a.contactPhone, a.addressLine1, a.addressLine2, a.city, a.postalCode].some((v) =>
+        (v ?? "").toLowerCase().includes(t),
+      ),
+    );
+  };
+  const pickupCells = (a: SavedPickupAddressDto) => [a.contactName, a.contactPhone, a.postalCode, a.city, a.addressLine1, a.addressLine2];
 
   async function createCustomer() {
     if (!newCustomer.name.trim()) return setNewCustomerError("Enter the customer's name.");
@@ -689,6 +706,47 @@ export default function AdminNewOrderPage() {
               <CardTitle>Pickup from</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {savedPickups.length > 0 && (
+                // Every place this customer has been collected from; picking one fills the card.
+                <div className="space-y-1.5">
+                  <Label htmlFor="saved-pickups">
+                    Saved pickup locations <span className="font-normal text-muted-foreground">({savedPickups.length})</span>
+                  </Label>
+                  <NativeSelect
+                    id="saved-pickups"
+                    searchable
+                    searchPlaceholder="Search name, address or PIN"
+                    value=""
+                    onChange={(e) => {
+                      const picked = savedPickups[Number(e.target.value)];
+                      if (picked) applySavedPickup(picked);
+                    }}
+                  >
+                    <option value="">Fill from a place they have shipped from…</option>
+                    {savedPickups.map((a, i) => (
+                      <option key={i} value={String(i)}>
+                        {pickupCells(a).filter(Boolean).join(" | ")}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
+              <SuggestionList<SavedPickupAddressDto>
+                inputId="pickup-contactName"
+                query={pickup.contactName}
+                minChars={1}
+                search={matchSavedPickups}
+                cells={pickupCells}
+                onPick={applySavedPickup}
+              />
+              <SuggestionList<SavedPickupAddressDto>
+                inputId="pickup-addressLine1"
+                query={pickup.addressLine1}
+                minChars={2}
+                search={matchSavedPickups}
+                cells={pickupCells}
+                onPick={applySavedPickup}
+              />
               <div className="grid gap-4 sm:grid-cols-2">
                 {field("contactName", "Contact name")}
                 <div className="space-y-1.5">

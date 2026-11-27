@@ -1893,12 +1893,8 @@ export class PickupRequestsService {
       },
     });
 
-    await this.notificationsService.enqueue(
-      pickupRequest.customerId,
-      'WHATSAPP',
-      NOTIFICATION_TEMPLATES.PICKUP_VERIFICATION_COMPLETE,
-      { verifiedPrice: String(verifiedPrice) },
-    );
+    // No "weighed and verified, this is the amount payable" message: the customer is told what
+    // they paid when they pay (PAYMENT_COLLECTED), not asked for an amount at the door.
 
     return this.findOne(id);
   }
