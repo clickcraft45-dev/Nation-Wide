@@ -30,18 +30,22 @@ export const XPRESION_ACCOUNTS: XpresionAccountDef[] = [
     name: 'World First',
     url: 'https://xpresion.worldfirst.in/api/v1/Awbentry/Awbentry',
     dialect: 'XPRESION',
+    // The provider row staff already map World First AWBs under.
+    defaultShippingProviderCode: 'WF',
   },
   {
     code: 'ATLANTIC',
     name: 'Atlantic',
     url: 'https://cloud.atlanticcourier.net/api/v1/Awbentry/Awbentry',
     dialect: 'XPRESION',
+    defaultShippingProviderCode: 'ATLANTIC',
   },
   {
     code: 'UNITEDEXPRESS',
     name: 'United Express',
     url: 'https://go.unitedexpress.in/api/v1/Awbentry/Awbentry',
     dialect: 'XPRESION',
+    defaultShippingProviderCode: 'UNITED',
   },
   {
     // Their test host is https://uatcloud.iclinternational.in/api/v1/Awbentry/Awbentry: set

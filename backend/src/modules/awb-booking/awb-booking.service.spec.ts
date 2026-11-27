@@ -358,7 +358,7 @@ describe('AwbBookingService', () => {
     await first;
   });
 
-  it('creates a manual tracking provider the first time, so the AWB still lands on the order', async () => {
+  it('creates the tracking provider the first time, so the AWB still lands on the order', async () => {
     const { service, prisma, shipments } = setup({
       ...CONFIGURED,
       AWB_UNITEDEXPRESS_SHIPPING_PROVIDER_CODE: '',
@@ -373,7 +373,8 @@ describe('AwbBookingService', () => {
       (prisma.shippingProvider as unknown as { create: jest.Mock }).create,
     ).toHaveBeenCalledWith({
       data: {
-        code: 'UNITEDEXPRESS',
+        // The row staff already map United Express AWBs under.
+        code: 'UNITED',
         name: 'United Express',
         // Tracked live through United Express's own Tracking API.
         adapterClass: 'XpresionShippingProviderAdapter:UNITEDEXPRESS',
@@ -385,6 +386,35 @@ describe('AwbBookingService', () => {
       '300002298',
       'admin1',
     );
+  });
+
+  it('switches a hand-made placeholder row to live tracking instead of making another', async () => {
+    const { service, prisma } = setup({
+      ...CONFIGURED,
+      AWB_UNITEDEXPRESS_SHIPPING_PROVIDER_CODE: '',
+    });
+    prisma.shippingProvider.findUnique.mockResolvedValue({
+      id: 'sp-united',
+      code: 'UNITED',
+      adapterClass: 'ManualAdapter',
+    });
+    const update = jest
+      .fn()
+      .mockResolvedValue({ id: 'sp-united', code: 'UNITED' });
+    (prisma.shippingProvider as unknown as { update: jest.Mock }).update =
+      update;
+    const create = jest.fn();
+    (prisma.shippingProvider as unknown as { create: jest.Mock }).create =
+      create;
+    mockedPost.mockResolvedValue({ status: 200, body: OK_REPLY });
+
+    await service.book(sheet(), 'admin1');
+
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'sp-united' },
+      data: { adapterClass: 'XpresionShippingProviderAdapter:UNITEDEXPRESS' },
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 
   describe('reprint', () => {

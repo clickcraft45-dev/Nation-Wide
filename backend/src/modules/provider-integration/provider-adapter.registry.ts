@@ -31,6 +31,8 @@ export class ProviderAdapterRegistry {
       'ManualShippingProviderAdapter',
       manualAdapter,
     );
+    // The name staff typed for hand-made provider rows: the same no-scans placeholder.
+    this.adaptersByClassName.set('ManualAdapter', manualAdapter);
     // World First, Atlantic and United Express: live tracking with the login their AWBs were
     // booked with.
     for (const account of XPRESION_TRACKED_ACCOUNTS) {

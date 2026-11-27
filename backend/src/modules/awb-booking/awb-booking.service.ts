@@ -36,6 +36,9 @@ import {
 } from './xpresion-payload';
 import { xpresionAdapterClass } from '../provider-integration/adapters/xpresion/xpresion-shipping-provider.adapter';
 
+/** Placeholder adapters (no scans) a provider row may have been made with, by code or by hand. */
+const MANUAL_ADAPTERS = ['ManualShippingProviderAdapter', 'ManualAdapter'];
+
 /** Long enough for a slow reseller; a booking is one call, never retried automatically. */
 const BOOKING_TIMEOUT_MS = 45_000;
 
@@ -396,7 +399,7 @@ export class AwbBookingService {
     });
     if (existing) {
       // A row made before live tracking existed: switch it over, so its AWBs get scans.
-      return existing.adapterClass === 'ManualShippingProviderAdapter' &&
+      return MANUAL_ADAPTERS.includes(existing.adapterClass) &&
         adapterClass !== existing.adapterClass
         ? this.prisma.shippingProvider.update({
             where: { id: existing.id },
