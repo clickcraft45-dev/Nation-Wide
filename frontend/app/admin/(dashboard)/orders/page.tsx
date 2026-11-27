@@ -352,6 +352,21 @@ export default function AdminOrdersPage() {
                   <TableRow key={order.id} href={`/admin/orders/${order.id}`}>
                     <TableCell className="font-mono text-xs">
                       {shipment?.internalTrackingNumber ?? order.id.slice(0, 8)}
+                      {/* Marked by the partner at collection: how the parcel must be handled. */}
+                      {(order.isFragile || order.insuranceRequired) && (
+                        <span className="mt-1 flex flex-wrap gap-1 font-sans">
+                          {order.isFragile && (
+                            <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-background">
+                              Fragile
+                            </span>
+                          )}
+                          {order.insuranceRequired && (
+                            <span className="rounded-full border border-foreground px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground">
+                              Insured
+                            </span>
+                          )}
+                        </span>
+                      )}
                       {shipment && (
                         <span className="mt-0.5 block text-[11px] font-normal">
                           {shipment.externalTrackingNumber ? (

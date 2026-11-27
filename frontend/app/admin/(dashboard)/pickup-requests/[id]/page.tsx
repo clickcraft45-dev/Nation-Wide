@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/page-state";
 import { PickupRequestStatusBadge } from "@/components/ui/status-badge";
 import { EditAddressDialog } from "@/components/pickup-requests/edit-address-dialog";
+import { PickupChecklist, hasChecklist } from "@/components/pickup-requests/pickup-checklist";
 
 const PAYMENT_METHOD_LABEL: Record<PaymentMethodCode, string> = {
   CASH: "Cash",
@@ -259,6 +260,18 @@ export default function AdminPickupRequestDetailPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* What the partner marked on completing the pickup: fragile, insurance, their checks. */}
+        {hasChecklist(pickup) && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Handling and checklist</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <PickupChecklist pickup={pickup} />
+            </CardContent>
+          </Card>
+        )}
 
         {pickup.verifiedAt && (
           <Card>

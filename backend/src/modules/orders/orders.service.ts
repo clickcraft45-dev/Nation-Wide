@@ -79,6 +79,9 @@ const withShipments = {
         // The per-km half of a cancellation fee is measured from these.
         pickupLatitude: true,
         pickupLongitude: true,
+        // What the partner marked at collection, tagged on the admin Orders list.
+        isFragile: true,
+        insuranceRequired: true,
       },
     },
   },

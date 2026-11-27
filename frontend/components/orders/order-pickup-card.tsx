@@ -5,6 +5,7 @@ import { Truck } from "lucide-react";
 import type { PickupRequestDto } from "@nationwide/shared-types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PickupRequestStatusBadge } from "@/components/ui/status-badge";
+import { PickupChecklist } from "@/components/pickup-requests/pickup-checklist";
 
 function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString("en-IN") : "—";
@@ -95,12 +96,8 @@ export function OrderPickupCard({ pickup }: { pickup: PickupRequestDto }) {
           </div>
         )}
 
-        {pickup.acceptanceRemarks && (
-          <div>
-            <p className="text-muted-foreground">Remarks at acceptance</p>
-            <p className="text-foreground">{pickup.acceptanceRemarks}</p>
-          </div>
-        )}
+        {/* Fragile, insurance, the checks the partner ticked and their remarks. */}
+        <PickupChecklist pickup={pickup} className="border-t border-border pt-3" />
       </CardContent>
     </Card>
   );

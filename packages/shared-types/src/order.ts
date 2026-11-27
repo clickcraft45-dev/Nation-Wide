@@ -93,6 +93,9 @@ export interface OrderDto {
    * takes them down at the door; only the country is always known.
    */
   consignee: OrderConsigneeDto | null;
+  /** What the pickup partner marked at collection: handle with care, and insure. */
+  isFragile: boolean;
+  insuranceRequired: boolean;
   shipments: ShipmentSummaryDto[];
 }
 

@@ -75,6 +75,8 @@ export function toOrderDto(order: OrderWithShipments): OrderDto {
           country: order.quote.destCountry,
         }
       : null,
+    isFragile: order.pickupRequest?.isFragile === true,
+    insuranceRequired: order.pickupRequest?.insuranceRequired === true,
     shipments: order.shipments.map((s) => ({
       id: s.id,
       internalTrackingNumber: s.internalTrackingNumber,
