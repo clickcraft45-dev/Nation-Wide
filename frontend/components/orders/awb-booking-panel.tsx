@@ -337,9 +337,19 @@ function AddButton({ onClick, editing }: { onClick: () => void; editing: boolean
 
 // ---------------------------------------------------------------------------------------------
 
-type Unit = "CM" | "INCH";
-const INCH = 2.54;
-const emptyPieceDraft = { unit: "CM" as Unit, weightKg: "", count: "1", length: "", width: "", height: "" };
+type Unit = "CM" | "INCH" | "M";
+type WeightUnit = "KG" | "LB";
+const CM_PER_UNIT: Record<Unit, number> = { CM: 1, INCH: 2.54, M: 100 };
+const KG_PER_LB = 0.45359237;
+const emptyPieceDraft = {
+  unit: "CM" as Unit,
+  weightUnit: "KG" as WeightUnit,
+  weightKg: "",
+  count: "1",
+  length: "",
+  width: "",
+  height: "",
+};
 const emptyLineDraft: AwbContentLine = { box: "1", description: "", hsCode: "", quantity: "1", unit: "PCS", rate: "", weightKg: "", igstPercent: "0" };
 
 export function AwbBookingPanel({
@@ -549,28 +559,34 @@ export function AwbBookingPanel({
   const draftCm = (v: string) => {
     const n = Number(v);
     if (!v.trim() || !Number.isFinite(n)) return "";
-    return String(round2(pieceDraft.unit === "INCH" ? n * INCH : n));
+    return String(round2(n * CM_PER_UNIT[pieceDraft.unit]));
+  };
+  /** The piece weight as typed, in kg whatever unit it was typed in. */
+  const draftKg = () => {
+    const n = Number(pieceDraft.weightKg);
+    if (!pieceDraft.weightKg.trim() || !Number.isFinite(n)) return 0;
+    return pieceDraft.weightUnit === "LB" ? Math.round(n * KG_PER_LB * 1000) / 1000 : n;
   };
   const draftVol =
     (Number(draftCm(pieceDraft.length)) * Number(draftCm(pieceDraft.width)) * Number(draftCm(pieceDraft.height))) / VOLUMETRIC_DIVISOR || 0;
   const draftCount = Math.max(1, Math.floor(Number(pieceDraft.count) || 1));
-  const draftCharge = Math.max((Number(pieceDraft.weightKg) || 0) * draftCount, draftVol * draftCount);
+  const draftCharge = Math.max(draftKg() * draftCount, draftVol * draftCount);
 
   function addPiece() {
-    if (!(Number(pieceDraft.weightKg) > 0)) {
+    if (!(draftKg() > 0)) {
       setDraftError((e) => ({ ...e, pieces: "Enter the actual weight of one piece." }));
       focusField("awb-piece-weight");
       return;
     }
     const piece: AwbPiece = {
       count: String(draftCount),
-      weightKg: String(Number(pieceDraft.weightKg)),
+      weightKg: String(draftKg()),
       lengthCm: draftCm(pieceDraft.length),
       widthCm: draftCm(pieceDraft.width),
       heightCm: draftCm(pieceDraft.height),
     };
     set("pieces", pieceEdit === null ? [...sheet.pieces, piece] : sheet.pieces.map((p, i) => (i === pieceEdit ? piece : p)));
-    setPieceDraft({ ...emptyPieceDraft, unit: pieceDraft.unit });
+    setPieceDraft({ ...emptyPieceDraft, unit: pieceDraft.unit, weightUnit: pieceDraft.weightUnit });
     setPieceEdit(null);
     setDraftError((e) => ({ ...e, pieces: undefined }));
     focusField("awb-piece-weight");
@@ -578,7 +594,7 @@ export function AwbBookingPanel({
 
   function editPiece(i: number) {
     const p = sheet.pieces[i];
-    setPieceDraft({ unit: "CM", weightKg: p.weightKg, count: p.count ?? "1", length: p.lengthCm, width: p.widthCm, height: p.heightCm });
+    setPieceDraft({ unit: "CM", weightUnit: "KG", weightKg: p.weightKg, count: p.count ?? "1", length: p.lengthCm, width: p.widthCm, height: p.heightCm });
     setPieceEdit(i);
     focusField("awb-piece-weight");
   }
@@ -821,8 +837,9 @@ export function AwbBookingPanel({
         invalid={bad("awb-pieces")}
         summary={`${totalPieces} ${totalPieces === 1 ? "piece" : "pieces"}`}
       >
-        <div id="awb-pieces" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4 @5xl:grid-cols-[9rem_repeat(5,minmax(0,1fr))_5.5rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <SelectBox id="awb-piece-unit" label="Measurement unit" value={pieceDraft.unit} onChange={(v) => setPieceDraft((d) => ({ ...d, unit: v as Unit }))} options={[["CM", "Centimeter"], ["INCH", "Inch"]]} />
+        <div id="awb-pieces" className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4 @5xl:grid-cols-[9rem_5.5rem_repeat(5,minmax(0,1fr))_5.5rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <SelectBox id="awb-piece-unit" label="Measurement unit" value={pieceDraft.unit} onChange={(v) => setPieceDraft((d) => ({ ...d, unit: v as Unit }))} options={[["CM", "Centimeter"], ["INCH", "Inch"], ["M", "Metre"]]} />
+          <SelectBox id="awb-piece-weight-unit" label="Weight in" value={pieceDraft.weightUnit} onChange={(v) => setPieceDraft((d) => ({ ...d, weightUnit: v as WeightUnit }))} options={[["KG", "Kgs"], ["LB", "Lbs"]]} />
           <TextBox id="awb-piece-weight" label="Actl weight/PCS" inputMode="decimal" right invalid={Boolean(draftError.pieces)} value={pieceDraft.weightKg} onChange={(v) => setPieceDraft((d) => ({ ...d, weightKg: v }))} onEnter={addPiece} />
           <TextBox id="awb-piece-count" label="No. of pieces" inputMode="numeric" right value={pieceDraft.count} onChange={(v) => setPieceDraft((d) => ({ ...d, count: v }))} onEnter={addPiece} />
           <TextBox id="awb-piece-length" label="Length" inputMode="decimal" right value={pieceDraft.length} onChange={(v) => setPieceDraft((d) => ({ ...d, length: v }))} onEnter={addPiece} />

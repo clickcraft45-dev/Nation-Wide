@@ -5,7 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/state/auth-context";
 import { CustomerMobileShell } from "@/components/customer/customer-mobile-shell";
-import { PhoneRequiredDialog } from "@/components/customer/phone-required-dialog";
+import { ProfileRequiredDialog } from "@/components/customer/profile-required-dialog";
 
 
 export default function CustomerLayout({ children }: { children: React.ReactNode }) {
@@ -35,8 +35,8 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   return (
     <CustomerMobileShell user={user}>
       {children}
-      {/* Google sign-ups arrive without a phone; this asks until they add one. */}
-      <PhoneRequiredDialog />
+      {/* However the account was made, a missing phone or address is asked for until given. */}
+      <ProfileRequiredDialog />
     </CustomerMobileShell>
   );
 }

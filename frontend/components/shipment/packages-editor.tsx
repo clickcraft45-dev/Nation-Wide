@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
   boxChargeableWeightKg,
@@ -76,6 +77,34 @@ export function validatePackages(forms: PackageForm[], requireDimensions: boolea
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+export type WeightUnit = "kg" | "lb";
+export type LengthUnit = "cm" | "m" | "in";
+
+const KG_PER_LB = 0.45359237;
+const CM_PER: Record<LengthUnit, number> = { cm: 1, m: 100, in: 2.54 };
+const UNITS_KEY = "nw:box-units";
+
+/** Trims a converted number to at most `places` decimals, without trailing zeros. */
+const tidy = (n: number, places = 3) => String(Number(n.toFixed(places)));
+
+/** A stored kg/cm value as shown in the chosen unit. */
+export function toUnit(stored: string, kind: "weight" | "length", weightUnit: WeightUnit, lengthUnit: LengthUnit): string {
+  if (stored.trim() === "") return "";
+  const n = Number(stored);
+  if (!Number.isFinite(n)) return stored;
+  if (kind === "weight") return weightUnit === "lb" ? tidy(n / KG_PER_LB, 2) : stored;
+  return lengthUnit === "cm" ? stored : tidy(n / CM_PER[lengthUnit], lengthUnit === "m" ? 3 : 2);
+}
+
+/** What was typed in the chosen unit, stored as kg/cm. Text that is not a number stays as typed. */
+export function fromUnit(typed: string, kind: "weight" | "length", weightUnit: WeightUnit, lengthUnit: LengthUnit): string {
+  if (typed.trim() === "") return "";
+  const n = Number(typed);
+  if (!Number.isFinite(n)) return typed;
+  if (kind === "weight") return weightUnit === "lb" ? tidy(n * KG_PER_LB, 3) : typed;
+  return lengthUnit === "cm" ? typed : tidy(n * CM_PER[lengthUnit], 2);
+}
+
 /** One box's weights, or null while its weight is unparseable. */
 function boxSummary(form: PackageForm) {
   const [pkg] = toPackagesPayload([form]);
@@ -124,9 +153,42 @@ export function PackagesEditor({
   const invalid = (i: number, key: keyof PackageForm) =>
     problem ? problem.index === i && problem.field === key : Boolean(error);
 
+  // Entry units: stored values stay kg/cm (what the server prices on); these only change what is
+  // typed and shown. Remembered on this device, since a counter weighing in lb always does.
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>("kg");
+  const [lengthUnit, setLengthUnit] = useState<LengthUnit>("cm");
+  // The text being typed into a field, so a half-typed "2." in lb is not reformatted under the cursor.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(UNITS_KEY) ?? "{}") as { w?: WeightUnit; l?: LengthUnit };
+      // Restoring a preference saved by this browser, once.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (saved.w === "kg" || saved.w === "lb") setWeightUnit(saved.w);
+      if (saved.l === "cm" || saved.l === "m" || saved.l === "in") setLengthUnit(saved.l);
+    } catch {
+      /* no saved preference */
+    }
+  }, []);
+  const chooseUnits = (w: WeightUnit, l: LengthUnit) => {
+    setWeightUnit(w);
+    setLengthUnit(l);
+    setDrafts({});
+    try {
+      localStorage.setItem(UNITS_KEY, JSON.stringify({ w, l }));
+    } catch {
+      /* private mode */
+    }
+  };
+  const kindOf = (key: keyof PackageForm) => (key === "weightKg" ? "weight" : "length") as "weight" | "length";
+
   function setBox(index: number, key: keyof PackageForm, v: string) {
-    onChange(value.map((box, i) => (i === index ? { ...box, [key]: v } : box)));
+    setDrafts((d) => ({ ...d, [`${index}-${key}`]: v }));
+    const stored = fromUnit(v, kindOf(key), weightUnit, lengthUnit);
+    onChange(value.map((box, i) => (i === index ? { ...box, [key]: stored } : box)));
   }
+  const shown = (index: number, key: keyof PackageForm, stored: string) =>
+    drafts[`${index}-${key}`] ?? toUnit(stored, kindOf(key), weightUnit, lengthUnit);
 
   return (
     <div className="space-y-3">
@@ -141,6 +203,30 @@ export function PackagesEditor({
           onChange(mode === "bulk" ? (bulk ? value : [...value, { ...emptyPackage }]) : value.slice(0, 1))
         }
       />
+
+      {/* Enter the weight and sizes in whatever the scale and tape show. */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Units</span>
+        <SegmentedControl
+          ariaLabel="Weight unit"
+          options={[
+            { value: "kg", label: "kg" },
+            { value: "lb", label: "lb" },
+          ]}
+          value={weightUnit}
+          onChange={(w) => chooseUnits(w, lengthUnit)}
+        />
+        <SegmentedControl
+          ariaLabel="Size unit"
+          options={[
+            { value: "cm", label: "cm" },
+            { value: "m", label: "m" },
+            { value: "in", label: "inches" },
+          ]}
+          value={lengthUnit}
+          onChange={(l) => chooseUnits(weightUnit, l)}
+        />
+      </div>
 
       {value.map((box, i) => (
         <div key={i} className="space-y-2 rounded-lg border border-border p-3">
@@ -160,10 +246,10 @@ export function PackagesEditor({
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(
               [
-                ["weightKg", "Weight (kg)", "0.01"],
-                ["lengthCm", "Length (cm)", "0.1"],
-                ["widthCm", "Width (cm)", "0.1"],
-                ["heightCm", "Height (cm)", "0.1"],
+                ["weightKg", `Weight (${weightUnit})`, "0.01"],
+                ["lengthCm", `Length (${lengthUnit})`, lengthUnit === "m" ? "0.001" : "0.1"],
+                ["widthCm", `Width (${lengthUnit})`, lengthUnit === "m" ? "0.001" : "0.1"],
+                ["heightCm", `Height (${lengthUnit})`, lengthUnit === "m" ? "0.001" : "0.1"],
               ] as const
             ).map(([key, label, step]) => (
               <div key={key} className="space-y-1">
@@ -177,8 +263,15 @@ export function PackagesEditor({
                   inputMode="decimal"
                   min="0"
                   step={step}
-                  value={box[key]}
+                  value={shown(i, key, box[key])}
                   onChange={(e) => setBox(i, key, e.target.value)}
+                  onBlur={() =>
+                    setDrafts((d) => {
+                      const next = { ...d };
+                      delete next[`${i}-${key}`];
+                      return next;
+                    })
+                  }
                   error={invalid(i, key)}
                 />
               </div>
