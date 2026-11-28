@@ -1,4 +1,5 @@
 import type {
+  CustomInvoiceShipmentDto,
   CustomsInvoiceBoxDto,
   ParcelPackageDto,
   ShipmentItemDto,
@@ -142,4 +143,132 @@ export function contentsSummary(boxes: CustomsInvoiceBoxDto[]): {
         boxes.reduce((sum, box) => sum + (box.weightKg || 0), 0) * 100,
       ) / 100,
   };
+}
+
+/** Who sends the shipment, as printed on a builder invoice. */
+export interface InvoiceConsignor {
+  name: string;
+  addressLines: string[];
+  phone: string | null;
+  /** "AADHAAR NO. 1234 5678 9012", or null when no ID was given. */
+  idLine: string | null;
+}
+
+/** What a builder invoice's stored shipment details add to the PDF. */
+export interface InvoiceShipmentExtras {
+  consignor: InvoiceConsignor | null;
+  consignee: InvoiceConsignee | null;
+  shipments: { trackingNumber: string; providerName: string }[];
+  destination: string | null;
+  weightKg: number | null;
+  /** Origin, carrier, service and terms, in that order; blanks left out. */
+  details: { label: string; value: string }[];
+}
+
+const lines = (text: string | null | undefined) =>
+  (text ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/**
+ * The consignor, consignee and shipment details typed on the GST invoice builder (stored as the
+ * invoice's customShipment), in the shape the tax invoice template prints. Anything left blank is
+ * left off rather than printed empty. Null in, nothing added.
+ */
+export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
+  const d = (
+    raw && typeof raw === 'object' ? raw : {}
+  ) as CustomInvoiceShipmentDto;
+  const clean = (v: string | null | undefined) => v?.trim() || null;
+
+  const consignor = d.consignor?.name?.trim()
+    ? {
+        name: d.consignor.name.trim(),
+        addressLines: lines(d.consignor.address),
+        phone: clean(d.consignor.phone),
+        idLine: clean(d.consignor.idNumber)
+          ? [clean(d.consignor.idLabel), clean(d.consignor.idNumber)]
+              .filter(Boolean)
+              .join(' ')
+          : null,
+      }
+    : null;
+
+  const country = clean(d.consignee?.country);
+  const consignee =
+    d.consignee && country
+      ? {
+          name: clean(d.consignee.name),
+          phone: clean(d.consignee.phone),
+          addressLines: lines(d.consignee.address),
+          country,
+        }
+      : null;
+
+  const awb = clean(d.awbNumber);
+  const carrier = clean(d.carrier);
+  const weight = Number(d.chargeableWeightKg);
+  const details = (
+    [
+      ['Origin', clean(d.countryOfOrigin)],
+      ['Carrier', carrier],
+      ['Service', clean(d.service)],
+      ['Terms', clean(d.terms)],
+    ] as const
+  )
+    .filter(([, value]) => value)
+    .map(([label, value]) => ({ label, value: value as string }));
+
+  return {
+    consignor,
+    consignee,
+    shipments: awb
+      ? [{ trackingNumber: awb, providerName: carrier ?? '' }]
+      : [],
+    destination: country,
+    weightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
+    details,
+  };
+}
+
+/**
+ * The shipment details as typed, trimmed, with blank fields and empty parties dropped. Null when
+ * nothing at all was given, so an ordinary custom invoice stores nothing.
+ */
+export function cleanShipment(
+  input: CustomInvoiceShipmentDto | null | undefined,
+): CustomInvoiceShipmentDto | null {
+  if (!input) return null;
+  const t = (v: string | null | undefined) => v?.trim() || null;
+  const consignor = t(input.consignor?.name)
+    ? {
+        name: t(input.consignor?.name)!,
+        address: t(input.consignor?.address),
+        phone: t(input.consignor?.phone),
+        idLabel: t(input.consignor?.idLabel),
+        idNumber: t(input.consignor?.idNumber),
+      }
+    : null;
+  const consignee =
+    t(input.consignee?.name) && t(input.consignee?.country)
+      ? {
+          name: t(input.consignee?.name)!,
+          address: t(input.consignee?.address),
+          country: t(input.consignee?.country)!,
+          phone: t(input.consignee?.phone),
+        }
+      : null;
+  const weight = Number(input.chargeableWeightKg);
+  const out: CustomInvoiceShipmentDto = {
+    consignor,
+    consignee,
+    countryOfOrigin: t(input.countryOfOrigin),
+    awbNumber: t(input.awbNumber),
+    carrier: t(input.carrier),
+    service: t(input.service),
+    terms: t(input.terms),
+    chargeableWeightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
+  };
+  return Object.values(out).some((v) => v !== null) ? out : null;
 }

@@ -1313,6 +1313,9 @@ model Invoice {
   /// [{ description, quantity, rate }] }] — see CustomsInvoiceBoxDto. Printed as the contents
   /// list; the declared values are not what is billed. Null when none were entered.
   customBoxes           Json?   @map("custom_boxes")
+  /// Consignor, consignee and shipment details typed on the GST invoice builder
+  /// (CustomInvoiceShipmentDto), plus `billedWithoutAccount` when billed to typed details.
+  customShipment        Json?   @map("custom_shipment")
 
   status      InvoiceStatus @default(ISSUED)
   invoiceDate DateTime      @map("invoice_date")

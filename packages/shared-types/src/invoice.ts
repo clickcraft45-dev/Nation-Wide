@@ -32,9 +32,16 @@ export interface InvoiceDto {
   orderId: string | null;
   /** What is being billed, when there is no order to describe it. */
   customLineDescription: string | null;
-  /** Null once the customer was force-deleted; the invoice keeps its recipient snapshot. */
+  /**
+   * Null once the customer was force-deleted (the invoice keeps its recipient snapshot), or on a
+   * builder invoice billed to typed details with no account (then `billedWithoutAccount`).
+   */
   customerId: string | null;
   customer: { name: string; phone: string } | null;
+  /** Billed to a name and address typed on the GST invoice builder, not to a customer account. */
+  billedWithoutAccount: boolean;
+  /** Consignor, consignee and shipment details typed on the GST invoice builder; null otherwise. */
+  shipmentDetails: CustomInvoiceShipmentDto | null;
   kind: InvoiceKind;
   status: InvoiceStatus;
   invoiceDate: string; // ISO 8601
@@ -235,4 +242,43 @@ export interface CancellationReceiptListDto {
   items: CancellationReceiptDto[];
   /** Cancelled orders from before receipts existed, which have none yet. */
   missingCount: number;
+}
+
+/**
+ * The shipment a GST invoice from the builder is for, typed by staff: who sends it, who receives
+ * it and how it travels. Printed on the invoice beside the parties, and stored with it so a
+ * redrawn PDF says the same.
+ */
+export interface CustomInvoiceShipmentDto {
+  consignor?: {
+    name: string;
+    /** One line per row. */
+    address?: string | null;
+    phone?: string | null;
+    /** E.g. "AADHAAR NO." or "PAN NO.". */
+    idLabel?: string | null;
+    idNumber?: string | null;
+  } | null;
+  consignee?: {
+    name: string;
+    address?: string | null;
+    country: string;
+    phone?: string | null;
+  } | null;
+  countryOfOrigin?: string | null;
+  awbNumber?: string | null;
+  carrier?: string | null;
+  service?: string | null;
+  /** E.g. "FOR PERSONAL USE" or "COMMERCIAL". */
+  terms?: string | null;
+  /** The weight charged on; blank, the invoice prints only the boxes' actual weight. */
+  chargeableWeightKg?: number | null;
+}
+
+/** Who a builder invoice is billed to when there is no customer account for them. */
+export interface CustomInvoiceBillToDto {
+  name: string;
+  phone: string;
+  address?: string | null;
+  gstin?: string | null;
 }

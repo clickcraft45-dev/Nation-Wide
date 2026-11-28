@@ -13,7 +13,9 @@ import {
   customInvoiceTotal,
   type AwbInvoiceDeliveryDto,
   type ConsolidatedOrderCandidateDto,
+  type CustomInvoiceBillToDto,
   type CustomInvoiceLineDto,
+  type CustomInvoiceShipmentDto,
   type CustomsInvoiceBoxDto,
   type InvoiceStatementDto,
 } from '@nationwide/shared-types';
@@ -21,7 +23,9 @@ import { toInvoiceDto } from './invoice.mapper';
 import { statementBounds, statementPeriodLabel } from './statement-period';
 import {
   cleanCustomBoxes,
+  cleanShipment,
   invoiceConsignee,
+  shipmentExtras,
   orderContentsBoxes,
 } from './invoice-contents';
 import { PrismaService } from '../../database/prisma.service';
@@ -578,7 +582,10 @@ export class InvoicesService {
    */
   async issueCustom(
     input: {
-      customerId: string;
+      /** The account billed; omit to bill `billTo` (the GST invoice builder). */
+      customerId?: string;
+      billTo?: CustomInvoiceBillToDto;
+      shipment?: CustomInvoiceShipmentDto;
       grossAmount?: number;
       description?: string;
       lines?: CustomInvoiceLineDto[];
@@ -592,12 +599,14 @@ export class InvoicesService {
     const settings = await this.requireCompleteSettings();
     const boxes = cleanCustomBoxes(input.boxes);
 
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: input.customerId },
-    });
-    if (!customer) {
-      throw new NotFoundException(`Customer ${input.customerId} not found`);
-    }
+    const customer = await this.billedParty(input.customerId, input.billTo);
+    const billedWithoutAccount = customer.id === null;
+    const shipment = cleanShipment(input.shipment);
+    const stored =
+      shipment || billedWithoutAccount
+        ? { ...(shipment ?? {}), billedWithoutAccount }
+        : null;
+    const printed = shipmentExtras(stored);
 
     const lines = input.lines ?? [];
     // The total is RECOMPUTED from the rows rather than taken from the request. The form shows a
@@ -616,7 +625,15 @@ export class InvoicesService {
       input.description?.trim() ||
       (lines.length > 0
         ? `Freight charges — ${lines.length} shipment${lines.length === 1 ? '' : 's'} as per the schedule below`
-        : null);
+        : shipment
+          ? [
+              'International courier charges',
+              shipment.awbNumber ? `AWB ${shipment.awbNumber}` : null,
+              printed.destination ? `to ${printed.destination}` : null,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : null);
     if (!description) {
       throw new BadRequestException('A description is required');
     }
@@ -665,6 +682,9 @@ export class InvoicesService {
           boxes.length > 0
             ? (boxes as unknown as Prisma.InputJsonValue)
             : Prisma.DbNull,
+        customShipment: stored
+          ? (stored as unknown as Prisma.InputJsonValue)
+          : Prisma.DbNull,
         invoiceDate,
 
         ...invoiceParties(settings, customer),
@@ -685,9 +705,7 @@ export class InvoicesService {
     const pdfPath = await this.storePdf(
       invoice,
       {
-        shipments: [],
-        destination: null,
-        weightKg: null,
+        ...this.builderExtras(printed),
         // The schedule prints as its own table; the single derived line is replaced by it.
         customLines: lines.length > 0 ? lines : undefined,
         boxes,
@@ -706,6 +724,7 @@ export class InvoicesService {
           after: {
             invoiceNumber: invoice.invoiceNumber,
             customerId: customer.id,
+            billedWithoutAccount,
             totalAmount: invoice.totalAmount,
             breakdownSource: 'CUSTOM',
           },
@@ -716,6 +735,57 @@ export class InvoicesService {
       where: { id: invoice.id },
       data: { pdfPath },
     });
+  }
+
+  /**
+   * Who a custom invoice bills: the customer account named, or the details typed on the GST
+   * invoice builder when there is no account for them (id null).
+   */
+  private async billedParty(
+    customerId: string | undefined,
+    billTo: CustomInvoiceBillToDto | undefined,
+  ): Promise<{
+    id: string | null;
+    name: string;
+    phone: string;
+    gstin: string | null;
+    address: string | null;
+  }> {
+    if (customerId) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { id: customerId },
+      });
+      if (!customer) {
+        throw new NotFoundException(`Customer ${customerId} not found`);
+      }
+      return customer;
+    }
+    const name = billTo?.name?.trim();
+    const phone = billTo?.phone?.trim();
+    if (!name || !phone) {
+      throw new BadRequestException(
+        'Pick a customer, or enter the name and phone the invoice is billed to.',
+      );
+    }
+    return {
+      id: null,
+      name,
+      phone,
+      gstin: billTo?.gstin?.trim().toUpperCase() || null,
+      address: billTo?.address?.trim() || null,
+    };
+  }
+
+  /** The PDF extras for a custom invoice's stored shipment details (none on most). */
+  private builderExtras(printed: ReturnType<typeof shipmentExtras>) {
+    return {
+      shipments: printed.shipments,
+      destination: printed.destination,
+      weightKg: printed.weightKg,
+      consignee: printed.consignee,
+      consignor: printed.consignor,
+      shipmentDetails: printed.details,
+    };
   }
 
   /** A customer's own bills. Scoped by customerId, never by a client-supplied filter. */
@@ -1119,9 +1189,7 @@ export class InvoicesService {
       : await this.storePdf(
           invoice,
           {
-            shipments: [],
-            destination: null,
-            weightKg: null,
+            ...this.builderExtras(shipmentExtras(invoice.customShipment)),
             customLines:
               (invoice.customLines as CustomInvoiceLineDto[] | null) ??
               undefined,

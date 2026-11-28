@@ -36,6 +36,7 @@ import { EmptyState, ErrorState } from "@/components/ui/page-state";
 import { useToast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/utils/download-blob";
 import { CustomsInvoiceBuilder } from "@/components/invoices/customs-invoice-builder";
+import { GstInvoiceBuilder } from "@/components/invoices/gst-invoice-builder";
 import { CompanySettingsDialog } from "@/components/pricing/company-settings-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { NativeSelect } from "@/components/ui/select";
@@ -391,6 +392,8 @@ export default function AdminInvoicesPage() {
       </div>
 
       <div className="grid items-start gap-6 2xl:grid-cols-2">
+      <GstInvoiceBuilder customers={customers} onIssued={load} />
+
       <CustomsInvoiceBuilder />
 
       <Card className="glass-sheen">
@@ -742,8 +745,9 @@ export default function AdminInvoicesPage() {
                     </TableCell>
                     <TableCell className="font-medium">
                       {inv.customer?.name ?? inv.recipientName}
-                      {/* The customer was force-deleted; the invoice is kept as a tax record. */}
-                      {!inv.customerId && (
+                      {/* The customer was force-deleted; the invoice is kept as a tax record. A
+                          builder invoice billed to typed details never had an account. */}
+                      {!inv.customerId && !inv.billedWithoutAccount && (
                         <Badge variant="neutral" className="ml-2">
                           Account deleted
                         </Badge>

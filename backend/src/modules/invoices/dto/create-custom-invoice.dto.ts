@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
@@ -102,6 +103,81 @@ class CustomBoxInput {
   items!: CustomBoxItemInput[];
 }
 
+/** Who sends the shipment. Mirrors CustomInvoiceShipmentDto.consignor. */
+class ConsignorInput {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  name!: string;
+
+  @IsOptional() @IsString() @MaxLength(500) address?: string | null;
+  @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
+  @IsOptional() @IsString() @MaxLength(30) idLabel?: string | null;
+  @IsOptional() @IsString() @MaxLength(40) idNumber?: string | null;
+}
+
+/** Who receives it. Mirrors CustomInvoiceShipmentDto.consignee. */
+class ConsigneeInput {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  name!: string;
+
+  @IsOptional() @IsString() @MaxLength(500) address?: string | null;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  country!: string;
+
+  @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
+}
+
+/** The shipment a builder invoice is for. Mirrors CustomInvoiceShipmentDto. */
+class CustomInvoiceShipmentInput {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ConsignorInput)
+  consignor?: ConsignorInput | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ConsigneeInput)
+  consignee?: ConsigneeInput | null;
+
+  @IsOptional() @IsString() @MaxLength(80) countryOfOrigin?: string | null;
+  @IsOptional() @IsString() @MaxLength(40) awbNumber?: string | null;
+  @IsOptional() @IsString() @MaxLength(60) carrier?: string | null;
+  @IsOptional() @IsString() @MaxLength(60) service?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) terms?: string | null;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  chargeableWeightKg?: number | null;
+}
+
+/** Who a builder invoice is billed to when there is no customer account. Mirrors CustomInvoiceBillToDto. */
+class BillToInput {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  name!: string;
+
+  @IsString()
+  @MinLength(6)
+  @MaxLength(40)
+  phone!: string;
+
+  @IsOptional() @IsString() @MaxLength(500) address?: string | null;
+
+  @IsOptional()
+  @Matches(/^$|^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/i, {
+    message: 'GSTIN must be 15 characters, e.g. 36ABCDE1234F1Z5',
+  })
+  gstin?: string | null;
+}
+
 /**
  * A one-off invoice with no order behind it.
  *
@@ -115,8 +191,22 @@ class CustomBoxInput {
  * watching the total come out higher than the amount quoted is the mistake this avoids.
  */
 export class CreateCustomInvoiceDto {
+  /** The customer account billed. Omit to bill `billTo` instead (the GST invoice builder). */
+  @IsOptional()
   @IsString()
-  customerId!: string;
+  customerId?: string;
+
+  /** Typed bill-to details, used only when no `customerId` is given. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BillToInput)
+  billTo?: BillToInput;
+
+  /** Consignor, consignee and shipment details, printed beside the parties. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CustomInvoiceShipmentInput)
+  shipment?: CustomInvoiceShipmentInput;
 
   /** Required only when no `lines` are given; ignored when they are. */
   @IsOptional()

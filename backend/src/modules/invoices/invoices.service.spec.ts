@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { InvoicesService } from './invoices.service';
+import { Prisma } from '@prisma/client';
 
 const COMPLETE_SETTINGS = {
   gstin: '36AABCU9603R1ZM',
@@ -762,6 +763,105 @@ describe('InvoicesService', () => {
         prisma.invoice.create.mock.calls[0][0].data.issuedByAdminId,
       ).toBeNull();
       expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GST invoice builder', () => {
+    beforeEach(() => {
+      (config as unknown as { get: jest.Mock }).get = jest
+        .fn()
+        .mockReturnValue(undefined);
+    });
+
+    const shipment = {
+      consignor: {
+        name: 'Lakshmi Narayana',
+        address: 'Plot 14, Kukatpally\nHyderabad 500072',
+        phone: '+91 98480 22338',
+        idLabel: 'AADHAAR NO.',
+        idNumber: '4821 7730 1956',
+      },
+      consignee: {
+        name: 'Sravani Kolli',
+        address: '22 Wattle Street\nParramatta NSW 2150',
+        country: 'Australia',
+        phone: '+61 412 508 391',
+      },
+      countryOfOrigin: 'INDIA',
+      awbNumber: '1Z84W7E60412938871',
+      carrier: 'UPS',
+      service: 'Express Saver',
+      terms: 'FOR PERSONAL USE',
+      chargeableWeightKg: 22,
+    };
+
+    it('bills typed details with no account, and prints consignor, consignee and the shipment', async () => {
+      await service.issueCustom(
+        {
+          billTo: {
+            name: 'Lakshmi Narayana',
+            phone: '+91 98480 22338',
+            gstin: '',
+          },
+          grossAmount: 9440,
+          shipment,
+        },
+        'admin-1',
+      );
+
+      expect(prisma.customer.findUnique).not.toHaveBeenCalled();
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.customerId).toBeNull();
+      expect(data.recipientName).toBe('Lakshmi Narayana');
+      expect(data.recipientGstin).toBeNull();
+      expect(data.customShipment).toMatchObject({
+        billedWithoutAccount: true,
+        awbNumber: '1Z84W7E60412938871',
+      });
+      // A description is made from the shipment when none was typed.
+      expect(data.customLineDescription).toBe(
+        'International courier charges, AWB 1Z84W7E60412938871, to Australia',
+      );
+
+      const extras = invoicePdf.render.mock.calls[0][1];
+      expect(extras.consignor).toEqual({
+        name: 'Lakshmi Narayana',
+        addressLines: ['Plot 14, Kukatpally', 'Hyderabad 500072'],
+        phone: '+91 98480 22338',
+        idLine: 'AADHAAR NO. 4821 7730 1956',
+      });
+      expect(extras.consignee).toMatchObject({
+        name: 'Sravani Kolli',
+        country: 'Australia',
+        addressLines: ['22 Wattle Street', 'Parramatta NSW 2150'],
+      });
+      expect(extras.shipments).toEqual([
+        { trackingNumber: '1Z84W7E60412938871', providerName: 'UPS' },
+      ]);
+      expect(extras.weightKg).toBe(22);
+      expect(extras.shipmentDetails).toEqual([
+        { label: 'Origin', value: 'INDIA' },
+        { label: 'Carrier', value: 'UPS' },
+        { label: 'Service', value: 'Express Saver' },
+        { label: 'Terms', value: 'FOR PERSONAL USE' },
+      ]);
+    });
+
+    it('refuses an invoice with neither a customer nor a name and phone', async () => {
+      await expect(
+        service.issueCustom({ grossAmount: 500, shipment }, 'admin-1'),
+      ).rejects.toThrow(/Pick a customer/);
+      expect(prisma.invoice.create).not.toHaveBeenCalled();
+    });
+
+    it('stores nothing extra on an ordinary custom invoice', async () => {
+      await service.issueCustom(
+        { customerId: 'cust-1', grossAmount: 500, description: 'Packaging' },
+        'admin-1',
+      );
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.customShipment).toBe(Prisma.DbNull);
+      expect(invoicePdf.render.mock.calls[0][1].consignor).toBeNull();
     });
   });
 

@@ -1,5 +1,6 @@
 import type { Invoice } from '@prisma/client';
 import type {
+  CustomInvoiceShipmentDto,
   InvoiceBreakdownSource,
   InvoiceDto,
 } from '@nationwide/shared-types';
@@ -27,6 +28,7 @@ export function toInvoiceDto(invoice: InvoiceWithCustomer): InvoiceDto {
     customer: invoice.customer
       ? { name: invoice.customer.name, phone: invoice.customer.phone }
       : null,
+    ...builderFields(invoice.customShipment),
     kind: invoice.kind,
     status: invoice.status,
     invoiceDate: invoice.invoiceDate.toISOString(),
@@ -59,5 +61,26 @@ export function toInvoiceDto(invoice: InvoiceWithCustomer): InvoiceDto {
     sentAt: invoice.sentAt?.toISOString() ?? null,
     cancelledAt: invoice.cancelledAt?.toISOString() ?? null,
     cancellationReason: invoice.cancellationReason,
+  };
+}
+
+/** What the GST invoice builder stored with an invoice: the shipment, and whether no account was billed. */
+function builderFields(raw: unknown): {
+  billedWithoutAccount: boolean;
+  shipmentDetails: CustomInvoiceShipmentDto | null;
+} {
+  if (!raw || typeof raw !== 'object') {
+    return { billedWithoutAccount: false, shipmentDetails: null };
+  }
+  const { billedWithoutAccount, ...details } =
+    raw as CustomInvoiceShipmentDto & {
+      billedWithoutAccount?: boolean;
+    };
+  const hasDetails = Object.values(details).some(
+    (v) => v !== null && v !== undefined,
+  );
+  return {
+    billedWithoutAccount: billedWithoutAccount === true,
+    shipmentDetails: hasDetails ? details : null,
   };
 }

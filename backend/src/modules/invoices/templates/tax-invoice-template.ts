@@ -12,7 +12,11 @@ import {
   WATERMARK_STYLE,
 } from '../../rate-cards/brand-assets';
 import { dialablePhone } from '../../../common/utils/phone.util';
-import { contentsSummary, type InvoiceConsignee } from '../invoice-contents';
+import {
+  contentsSummary,
+  type InvoiceConsignee,
+  type InvoiceConsignor,
+} from '../invoice-contents';
 
 // Plain React.createElement, not JSX, and a dynamic ESM import of @react-pdf/renderer — both for
 // exactly the reasons spelled out at the top of rate-cards/templates/classic-template.ts. This
@@ -54,6 +58,13 @@ export interface InvoiceExtras {
    * customer paying and the person receiving abroad are usually different people.
    */
   consignee?: InvoiceConsignee | null;
+  /**
+   * Who sends the shipment, typed on the GST invoice builder. When given, the consignor, the
+   * consignee and the shipment details get a row of their own under the parties.
+   */
+  consignor?: InvoiceConsignor | null;
+  /** Origin, carrier, service, terms: printed in that second row. */
+  shipmentDetails?: { label: string; value: string }[];
 }
 
 /**
@@ -408,11 +419,19 @@ export async function renderTaxInvoice(
 
   const isIntraState = invoice.cgstAmount > 0 || invoice.sgstAmount > 0;
 
+  // A long value (a UPS AWB is 18 characters) gets a wider cell rather than being split mid-word.
   const meta = (label: string, value: string) =>
-    h(View, { key: label, style: s.metaCell }, [
-      h(Text, { key: 'l', style: s.label }, label),
-      h(Text, { key: 'v', style: s.metaValue }, value),
-    ]);
+    h(
+      View,
+      {
+        key: label,
+        style: [s.metaCell, { flex: value.length > 12 ? 2 : 1 }],
+      },
+      [
+        h(Text, { key: 'l', style: s.label }, label),
+        h(Text, { key: 'v', style: s.metaValue }, value),
+      ],
+    );
 
   const totalRow = (label: string, value: string) =>
     h(View, { key: label, style: s.totalRow }, [
@@ -448,8 +467,33 @@ export async function renderTaxInvoice(
   const contentsHaveItems = contentBoxes.some((box) => box.items.length > 0);
   const summary = contentsSummary(contentBoxes);
   const consignee = extras.consignee ?? null;
+  const consignor = extras.consignor ?? null;
+  const shipmentDetails = extras.shipmentDetails ?? [];
+  const consigneeBlock = (key: string) =>
+    consignee
+      ? h(View, { key, style: s.party }, [
+          h(Text, { key: 'label', style: s.label }, 'Consignee (ship to)'),
+          h(
+            Text,
+            { key: 'n', style: s.partyName },
+            consignee.name ?? 'Name not recorded',
+          ),
+          ...consignee.addressLines.map((line, i) =>
+            h(Text, { key: `a${i}`, style: s.muted }, line),
+          ),
+          h(
+            Text,
+            { key: 'c', style: s.strong },
+            consignee.country.toUpperCase(),
+          ),
+          consignee.phone
+            ? h(Text, { key: 'p', style: s.muted }, `Tel: ${consignee.phone}`)
+            : null,
+        ])
+      : null;
   // The shipment strip: shown whenever there is a consignee or boxes to count.
-  const showShipmentStrip = Boolean(consignee) || contentBoxes.length > 0;
+  const showShipmentStrip =
+    Boolean(consignee) || Boolean(consignor) || contentBoxes.length > 0;
   const kg = (n: number) =>
     `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
   const contentsW = {
@@ -635,30 +679,8 @@ export async function renderTaxInvoice(
             `GSTIN ${invoice.recipientGstin ?? 'Unregistered (B2C)'}`,
           ),
         ]),
-        consignee
-          ? h(View, { key: 'ship', style: s.party }, [
-              h(Text, { key: 'label', style: s.label }, 'Consignee (ship to)'),
-              h(
-                Text,
-                { key: 'n', style: s.partyName },
-                consignee.name ?? 'Name not recorded',
-              ),
-              ...consignee.addressLines.map((line, i) =>
-                h(Text, { key: `a${i}`, style: s.muted }, line),
-              ),
-              h(
-                Text,
-                { key: 'c', style: s.strong },
-                consignee.country.toUpperCase(),
-              ),
-              consignee.phone
-                ? h(
-                    Text,
-                    { key: 'p', style: s.muted },
-                    `Tel: ${consignee.phone}`,
-                  )
-                : null,
-            ])
+        consignee && !consignor
+          ? consigneeBlock('ship')
           : h(View, { key: 'rc', style: s.party }, [
               h(Text, { key: 'label', style: s.label }, 'Supply details'),
               h(Text, { key: 'r' }, 'Reverse charge: No'),
@@ -679,6 +701,44 @@ export async function renderTaxInvoice(
                 : null,
             ]),
       ]),
+
+      // --- Consignor, consignee and how it travels (GST invoice builder) ---
+      consignor
+        ? h(View, { key: 'shipParties', style: s.parties }, [
+            h(View, { key: 'from', style: s.party }, [
+              h(
+                Text,
+                { key: 'label', style: s.label },
+                'Consignor (ship from)',
+              ),
+              h(Text, { key: 'n', style: s.partyName }, consignor.name),
+              ...consignor.addressLines.map((line, i) =>
+                h(Text, { key: `a${i}`, style: s.muted }, line),
+              ),
+              consignor.phone
+                ? h(
+                    Text,
+                    { key: 'p', style: s.muted },
+                    `Tel: ${consignor.phone}`,
+                  )
+                : null,
+              consignor.idLine
+                ? h(Text, { key: 'id', style: s.muted }, consignor.idLine)
+                : null,
+            ]),
+            consigneeBlock('to') ?? h(View, { key: 'to', style: s.party }, []),
+            h(View, { key: 'how', style: s.party }, [
+              h(Text, { key: 'label', style: s.label }, 'Shipment'),
+              ...shipmentDetails.map((d, i) =>
+                h(
+                  Text,
+                  { key: `d${i}`, style: s.muted },
+                  `${d.label}: ${d.value}`,
+                ),
+              ),
+            ]),
+          ])
+        : null,
 
       // --- The shipment at a glance: where, which AWB, how many boxes and items, what weight ---
       showShipmentStrip
