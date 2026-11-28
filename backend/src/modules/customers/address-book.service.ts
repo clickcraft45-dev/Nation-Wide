@@ -47,6 +47,7 @@ const CONSIGNEE_RESULTS = 25;
 function toPickupAddress(p: {
   pickupContactName: string;
   pickupContactPhone: string;
+  pickupContactAltPhone?: string | null;
   pickupAddressLine1: string;
   pickupAddressLine2: string | null;
   pickupCity: string;
@@ -58,6 +59,7 @@ function toPickupAddress(p: {
   return {
     contactName: p.pickupContactName,
     contactPhone: p.pickupContactPhone,
+    contactAltPhone: p.pickupContactAltPhone ?? null,
     addressLine1: p.pickupAddressLine1,
     addressLine2: p.pickupAddressLine2,
     city: p.pickupCity,
@@ -117,6 +119,7 @@ export class AddressBookService {
         lastItems: (q.items as ShipmentItemDto[] | null) ?? null,
         name: q.destName ?? '',
         phone: q.destPhone ?? '',
+        alternatePhone: q.destAltPhone,
         addressLine1: q.destAddressLine1 ?? '',
         addressLine2: q.destAddressLine2,
         city: q.destCity ?? '',
@@ -163,6 +166,7 @@ export class AddressBookService {
       lastItems: (q.items as ShipmentItemDto[] | null) ?? null,
       name: q.destName ?? '',
       phone: q.destPhone ?? '',
+      alternatePhone: q.destAltPhone,
       addressLine1: q.destAddressLine1 ?? '',
       addressLine2: q.destAddressLine2,
       city: q.destCity ?? '',

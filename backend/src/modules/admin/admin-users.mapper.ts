@@ -11,6 +11,7 @@ export function toAdminUserDto(user: AdminUser): AdminUserDto {
     email: user.email,
     name: user.name,
     phone: user.phone,
+    alternatePhone: user.alternatePhone,
     role: user.role as 'ADMIN' | 'SUPER_ADMIN',
     isActive: user.isActive,
     createdAt: user.createdAt.toISOString(),

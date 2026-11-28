@@ -98,6 +98,7 @@ export default function PickupRequestPage() {
   const [dropAtWarehouse, setDropAtWarehouse] = useState(false);
   const [pickupContactName, setPickupContactName] = useState("");
   const [pickupContactPhone, setPickupContactPhone] = useState("");
+  const [pickupContactAltPhone, setPickupContactAltPhone] = useState("");
   // House / flat / floor — what the map can't know. Put in front of the street line on submit.
   const [pickupHouse, setPickupHouse] = useState("");
   const [pickupAddressLine1, setPickupAddressLine1] = useState("");
@@ -176,6 +177,7 @@ export default function PickupRequestPage() {
           if (last) {
             setPickupContactName(last.contactName);
             setPickupContactPhone(last.contactPhone);
+            setPickupContactAltPhone(last.contactAltPhone ?? "");
             // Line 1 was saved as "house, street" (see fullLine1); split it back the same way.
             const [house, ...street] = last.addressLine1.split(", ");
             setPickupHouse(street.length ? house : "");
@@ -330,6 +332,7 @@ export default function PickupRequestPage() {
         couponCode: couponCode.trim() || undefined,
         pickupContactName: pickupContactName.trim(),
         pickupContactPhone: pickupContactPhone.trim(),
+        pickupContactAltPhone: pickupContactAltPhone.trim() || undefined,
         // A warehouse drop-off has no pickup address — sending blanks is what the server used to
         // reject with "pickupAddressLine1 must be longer than or equal to 1 characters".
         ...(dropAtWarehouse
@@ -512,6 +515,15 @@ export default function PickupRequestPage() {
                 error={Boolean(errors.pickupContactPhone)}
               />
               {errors.pickupContactPhone && <FieldError>{errors.pickupContactPhone}</FieldError>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="contact-alt-phone">Alternate number (optional)</Label>
+              <Input
+                id="contact-alt-phone"
+                type="tel"
+                value={pickupContactAltPhone}
+                onChange={(e) => setPickupContactAltPhone(e.target.value)}
+              />
             </div>
           </CardContent>
         </Card>

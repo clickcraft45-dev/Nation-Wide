@@ -43,6 +43,7 @@ export interface SaveItemDto {
 export interface SavedPickupAddressDto {
   contactName: string;
   contactPhone: string;
+  contactAltPhone?: string | null;
   addressLine1: string;
   addressLine2: string | null;
   city: string;

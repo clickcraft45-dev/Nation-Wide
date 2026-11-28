@@ -115,6 +115,8 @@ export interface QuotePreviewResultDto {
 export interface QuoteAddressDto {
   name: string;
   phone: string;
+  /** A second number to try. */
+  alternatePhone?: string | null;
   addressLine1: string;
   addressLine2: string | null;
   city: string;
@@ -134,6 +136,7 @@ export interface QuoteOriginAddressDto extends QuoteAddressDto {
 export interface QuoteDestinationDto {
   name: string | null;
   phone: string | null;
+  alternatePhone?: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;

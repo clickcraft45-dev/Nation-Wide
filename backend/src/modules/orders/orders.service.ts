@@ -66,6 +66,7 @@ const withShipments = {
         // The consignee, shown on the admin Orders list and the order page.
         destName: true,
         destPhone: true,
+        destAltPhone: true,
         destAddressLine1: true,
         destAddressLine2: true,
         destState: true,

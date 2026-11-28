@@ -112,6 +112,7 @@ export interface OrderDto {
 export interface OrderConsigneeDto {
   name: string | null;
   phone: string | null;
+  alternatePhone?: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;

@@ -248,6 +248,52 @@ describe('PickupRequestsService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    it('keeps the second numbers for the pickup contact and the recipient', async () => {
+      await service.create(
+        {
+          quoteId: 'quote-1',
+          dropAtWarehouse: false,
+          pickupContactName: 'Jane',
+          pickupContactPhone: '+911234567890',
+          pickupContactAltPhone: ' +919701234567 ',
+          items: [{ description: 'Books', quantity: 2, unitValue: 300 }],
+          pickupAddressLine1: '123 Main St',
+          pickupCity: 'NYC',
+          pickupState: 'NY',
+          pickupPostalCode: '10001',
+          pickupDate: '2026-08-10',
+          pickupTimeSlot: 'MORNING',
+          recipient: {
+            name: 'Ravi Kumar',
+            phone: '+14165550134',
+            alternatePhone: '+14165550199',
+            addressLine1: '88 Bloor St',
+            city: 'Toronto',
+            state: 'Ontario',
+            postalCode: 'M4W 3L4',
+          },
+        } as never,
+        'customer-1',
+      );
+
+      expect(prisma.pickupRequest.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            pickupContactAltPhone: '+919701234567',
+          }),
+        }),
+      );
+      const quoteWrites = prisma.quote.update.mock.calls.map(
+        (c: [{ data: Record<string, unknown> }]) => c[0].data,
+      );
+      expect(quoteWrites).toContainEqual(
+        expect.objectContaining({
+          destPhone: '+14165550134',
+          destAltPhone: '+14165550199',
+        }),
+      );
+    });
+
     it('creates the pickup request, snapshots the selected provider, and flips the quote to PICKUP_REQUESTED', async () => {
       await service.create(
         {

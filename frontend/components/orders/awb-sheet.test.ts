@@ -145,3 +145,24 @@ describe("AWB sheet helpers", () => {
     expect(weightsOf([{ weightKg: "28.6", lengthCm: "56", widthCm: "50", heightCm: "50" }])).toMatchObject({ actual: 28.6, volumetric: 28 });
   });
 });
+
+describe("alternate numbers on the AWB", () => {
+  it("puts the second number in Telephone when it would only repeat Mobile", () => {
+    const withAlt = {
+      ...pickup,
+      pickupContactAltPhone: "+919701234567",
+      recipient: { ...pickup.recipient!, alternatePhone: "+14165550199" },
+    } as PickupRequestDto;
+    const s = sheetFromOrder(order, customer, withAlt, "UNITEDEXPRESS");
+    expect(s.shipper.mobile).toBe("+919849012345");
+    expect(s.shipper.telephone).toBe("+919701234567");
+    expect(s.consignee.mobile).toBe("+14165550134");
+    expect(s.consignee.telephone).toBe("+14165550199");
+  });
+
+  it("keeps one number in both when there is no second", () => {
+    const s = sheetFromOrder(order, customer, pickup, "UNITEDEXPRESS");
+    expect(s.shipper.telephone).toBe("+919849012345");
+    expect(s.consignee.telephone).toBe("+14165550134");
+  });
+});

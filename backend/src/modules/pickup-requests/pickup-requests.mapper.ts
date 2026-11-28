@@ -77,6 +77,7 @@ export function toPickupRequestDto(
     dropAtWarehouse: pickupRequest.dropAtWarehouse,
     pickupContactName: pickupRequest.pickupContactName,
     pickupContactPhone: pickupRequest.pickupContactPhone,
+    pickupContactAltPhone: pickupRequest.pickupContactAltPhone,
     pickupAddressLine1: pickupRequest.pickupAddressLine1,
     pickupAddressLine2: pickupRequest.pickupAddressLine2,
     pickupCity: pickupRequest.pickupCity,
@@ -102,6 +103,7 @@ export function toPickupRequestDto(
       ? {
           name: pickupRequest.quote.destName ?? '',
           phone: pickupRequest.quote.destPhone ?? '',
+          alternatePhone: pickupRequest.quote.destAltPhone,
           addressLine1: pickupRequest.quote.destAddressLine1,
           addressLine2: pickupRequest.quote.destAddressLine2,
           city: pickupRequest.quote.destCity ?? '',

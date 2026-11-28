@@ -7,6 +7,7 @@ export function toPickupPartnerDto(partner: AdminUser): PickupPartnerDto {
     email: partner.email,
     name: partner.name,
     phone: partner.phone,
+    alternatePhone: partner.alternatePhone,
     isActive: partner.isActive,
     lastLatitude: partner.lastLatitude,
     lastLongitude: partner.lastLongitude,

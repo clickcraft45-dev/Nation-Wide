@@ -32,6 +32,7 @@ export function AdminUserDialog({
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [alternatePhone, setAlternatePhone] = useState("");
   const [role, setRole] = useState<"ADMIN" | "SUPER_ADMIN">(defaultRole);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -53,6 +54,7 @@ export function AdminUserDialog({
         role,
         name: name.trim() || undefined,
         phone: phone.trim() || undefined,
+        alternatePhone: alternatePhone.trim() || undefined,
       });
       showToast({ variant: "success", title: "Staff account created" });
       onSaved(saved);
@@ -61,6 +63,7 @@ export function AdminUserDialog({
       setPassword("");
       setName("");
       setPhone("");
+      setAlternatePhone("");
       setRole(defaultRole);
     } catch (err) {
       setError(
@@ -86,6 +89,10 @@ export function AdminUserDialog({
             <div className="space-y-1.5">
               <Label htmlFor="user-phone">Phone</Label>
               <PhoneInput id="user-phone" value={phone} onChange={setPhone} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="user-alt-phone">Alternate phone (optional)</Label>
+              <PhoneInput id="user-alt-phone" value={alternatePhone} onChange={setAlternatePhone} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="user-email">Email</Label>

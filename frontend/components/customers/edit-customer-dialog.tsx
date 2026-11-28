@@ -21,6 +21,7 @@ export function EditCustomerDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(customer.name);
   const [phone, setPhone] = useState(customer.phone);
+  const [alternatePhone, setAlternatePhone] = useState(customer.alternatePhone ?? "");
   const [email, setEmail] = useState(customer.email ?? "");
   const [address, setAddress] = useState(customer.address ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -37,12 +38,18 @@ export function EditCustomerDialog({
       setError("Phone must be in E.164 format, e.g. +919876543210.");
       return;
     }
+    if (alternatePhone && !/^\+[1-9]\d{7,14}$/.test(alternatePhone)) {
+      setError("Alternate phone must be in E.164 format, e.g. +919876543210.");
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
       const updated = await apiClient.patch<CustomerDto>(`/customers/${customer.id}`, {
         name: name.trim(),
         phone: phone.trim(),
+        // Null clears a number that was removed.
+        alternatePhone: alternatePhone.trim() || null,
         email: email.trim() || undefined,
         address: address.trim() || undefined,
       });
@@ -73,6 +80,10 @@ export function EditCustomerDialog({
             <div className="space-y-1.5">
               <Label htmlFor="edit-phone">Phone</Label>
               <PhoneInput id="edit-phone" value={phone} onChange={setPhone} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-alt-phone">Alternate phone (optional)</Label>
+              <PhoneInput id="edit-alt-phone" value={alternatePhone} onChange={setAlternatePhone} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="edit-email">Email</Label>

@@ -70,6 +70,7 @@ export function toOrderDto(order: OrderWithShipments): OrderDto {
       ? {
           name: order.quote.destName,
           phone: order.quote.destPhone,
+          alternatePhone: order.quote.destAltPhone,
           addressLine1: order.quote.destAddressLine1,
           addressLine2: order.quote.destAddressLine2,
           city: order.quote.destCity,

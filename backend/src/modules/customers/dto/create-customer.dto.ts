@@ -19,6 +19,13 @@ export class CreateCustomerDto {
   })
   phone!: string;
 
+  /** A second number to try. Null clears it. */
+  @IsOptional()
+  @Matches(E164_REGEX, {
+    message: 'alternatePhone must be in E.164 format, e.g. +919876543210',
+  })
+  alternatePhone?: string | null;
+
   @IsOptional()
   @IsEmail()
   email?: string;

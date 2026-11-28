@@ -15,6 +15,11 @@ export class UpdateShipperDetailsDto {
   @MaxLength(20)
   contactPhone!: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  contactAltPhone?: string | null;
+
   @IsString()
   @MinLength(1)
   @MaxLength(200)

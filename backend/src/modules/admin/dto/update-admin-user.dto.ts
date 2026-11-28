@@ -9,6 +9,11 @@ export class UpdateAdminUserDto {
   @IsString()
   phone?: string;
 
+  /** A second number to try. Null clears it. */
+  @IsOptional()
+  @IsString()
+  alternatePhone?: string | null;
+
   // All three internal roles, so a person moving between the office and the field is one edit
   // rather than a delete-and-recreate that would orphan their history. CUSTOMER is excluded on
   // purpose: customers live in the customers table, so an AdminUser holding that role would be

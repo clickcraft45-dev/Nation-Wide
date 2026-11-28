@@ -23,6 +23,7 @@ export interface PickupPartnerDto {
   email: string;
   name: string | null;
   phone: string | null;
+  alternatePhone: string | null;
   isActive: boolean;
   /** Where the partner's phone last reported from: every few minutes while the app is open. */
   lastLatitude: number | null;
@@ -36,11 +37,13 @@ export interface CreatePickupPartnerDto {
   password: string;
   name?: string;
   phone?: string;
+  alternatePhone?: string | null;
 }
 
 export interface UpdatePickupPartnerDto {
   name?: string;
   phone?: string;
+  alternatePhone?: string | null;
   isActive?: boolean;
 }
 
@@ -52,6 +55,8 @@ export interface CreatePickupRequestDto {
   dropAtWarehouse: boolean;
   pickupContactName: string;
   pickupContactPhone: string;
+  /** A second number for the pickup contact. */
+  pickupContactAltPhone?: string;
   pickupAddressLine1: string;
   pickupAddressLine2?: string;
   pickupCity: string;
@@ -81,6 +86,8 @@ export interface AdminCreatePickupOrderDto {
   recipient: Omit<PickupRecipientDto, "addressLine2"> & { addressLine2?: string };
   pickupContactName: string;
   pickupContactPhone: string;
+  /** A second number for the pickup contact. */
+  pickupContactAltPhone?: string;
   pickupAddressLine1: string;
   pickupAddressLine2?: string;
   pickupCity: string;
@@ -172,6 +179,8 @@ export interface PickupDocumentsDto {
 export interface PickupRecipientDto {
   name: string;
   phone: string;
+  /** A second number for the recipient. */
+  alternatePhone?: string | null;
   addressLine1: string;
   addressLine2: string | null;
   city: string;
@@ -219,6 +228,7 @@ export interface PickupRequestDto {
   dropAtWarehouse: boolean;
   pickupContactName: string;
   pickupContactPhone: string;
+  pickupContactAltPhone: string | null;
   pickupAddressLine1: string;
   pickupAddressLine2: string | null;
   pickupCity: string;

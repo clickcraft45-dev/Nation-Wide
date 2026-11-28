@@ -51,6 +51,7 @@ type Handover = "pickup" | "dropoff";
 interface PickupForm {
   contactName: string;
   contactPhone: string;
+  contactAltPhone: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -65,6 +66,7 @@ interface PickupForm {
 const emptyPickup: PickupForm = {
   contactName: "",
   contactPhone: "",
+  contactAltPhone: "",
   addressLine1: "",
   addressLine2: "",
   city: "",
@@ -248,7 +250,12 @@ export default function AdminNewOrderPage() {
 
   async function selectCustomer(selected: CustomerDto) {
     setCustomer(selected);
-    setPickup({ ...emptyPickup, contactName: selected.name, contactPhone: selected.phone });
+    setPickup({
+      ...emptyPickup,
+      contactName: selected.name,
+      contactPhone: selected.phone,
+      contactAltPhone: selected.alternatePhone ?? "",
+    });
     setPickupLocation(null);
     setSavedPickups([]);
     const book = await apiClient
@@ -265,6 +272,7 @@ export default function AdminNewOrderPage() {
       ...p,
       contactName: a.contactName,
       contactPhone: a.contactPhone,
+      contactAltPhone: a.contactAltPhone ?? "",
       addressLine1: a.addressLine1,
       addressLine2: a.addressLine2 ?? "",
       city: a.city,
@@ -411,6 +419,7 @@ export default function AdminNewOrderPage() {
           pickup: {
             pickupContactName: pickup.contactName.trim(),
             pickupContactPhone: pickup.contactPhone.trim(),
+            pickupContactAltPhone: pickup.contactAltPhone.trim() || undefined,
             pickupAddressLine1: pickup.addressLine1.trim(),
             pickupAddressLine2: pickup.addressLine2.trim() || undefined,
             pickupCity: pickup.city.trim(),
@@ -747,7 +756,7 @@ export default function AdminNewOrderPage() {
                 cells={pickupCells}
                 onPick={applySavedPickup}
               />
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-3">
                 {field("contactName", "Contact name")}
                 <div className="space-y-1.5">
                   <Label htmlFor="pickup-contactPhone">Contact phone</Label>
@@ -759,6 +768,15 @@ export default function AdminNewOrderPage() {
                     error={Boolean(errors.contactPhone)}
                   />
                   {errors.contactPhone && <FieldError>{errors.contactPhone}</FieldError>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pickup-contactAltPhone">Alternate phone (optional)</Label>
+                  <Input
+                    id="pickup-contactAltPhone"
+                    type="tel"
+                    value={pickup.contactAltPhone}
+                    onChange={(e) => setPickupField("contactAltPhone")(e.target.value)}
+                  />
                 </div>
               </div>
 

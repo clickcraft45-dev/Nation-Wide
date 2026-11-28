@@ -75,6 +75,7 @@ export function OrderPickupCard({ pickup }: { pickup: PickupRequestDto }) {
           </p>
           <p className="font-medium text-foreground">
             {pickup.pickupContactName} · {pickup.pickupContactPhone}
+            {pickup.pickupContactAltPhone && ` / ${pickup.pickupContactAltPhone}`}
           </p>
           <p className="text-muted-foreground">{address}</p>
           {mapsUrl && (

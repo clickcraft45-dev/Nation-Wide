@@ -7,6 +7,7 @@ import { apiClient } from "@/lib/api-client";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { Input, Label } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/page-state";
@@ -21,6 +22,7 @@ export default function CustomerProfilePage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [alternatePhone, setAlternatePhone] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const { showToast } = useToast();
 
@@ -32,6 +34,7 @@ export default function CustomerProfilePage() {
         setName(data.name);
         setEmail(data.email ?? "");
         setAddress(data.address ?? "");
+        setAlternatePhone(data.alternatePhone ?? "");
       })
       .catch(() => setError("Failed to load your profile."))
       .finally(() => setIsLoading(false));
@@ -39,12 +42,17 @@ export default function CustomerProfilePage() {
 
   async function handleSave(e: SubmitEvent) {
     e.preventDefault();
+    if (alternatePhone && !/^\+[1-9]\d{7,14}$/.test(alternatePhone)) {
+      showToast({ variant: "error", title: "Enter the alternate number with its country code, e.g. +919876543210." });
+      return;
+    }
     setIsSaving(true);
     try {
       const updated = await apiClient.patch<CustomerDto>("/customers/me", {
         name: name.trim(),
         email: email.trim() || undefined,
         address: address.trim() || undefined,
+        alternatePhone: alternatePhone.trim() || null,
       });
       setCustomer(updated);
       showToast({ variant: "success", title: "Profile updated" });
@@ -111,6 +119,10 @@ export default function CustomerProfilePage() {
                       placeholder="Not added yet"
                       disabled
                     />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="alternate-phone">Alternate phone (optional)</Label>
+                    <PhoneInput id="alternate-phone" value={alternatePhone} onChange={setAlternatePhone} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="email">Email</Label>

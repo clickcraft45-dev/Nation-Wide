@@ -14,6 +14,8 @@ import { AddressAutocomplete } from "@/components/ui/address-autocomplete";
 export interface RecipientForm {
   name: string;
   phone: string;
+  /** A second number to try; optional. */
+  alternatePhone: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -26,6 +28,7 @@ export type RecipientErrors = Partial<Record<keyof RecipientForm, string>>;
 export const emptyRecipient: RecipientForm = {
   name: "",
   phone: "",
+  alternatePhone: "",
   addressLine1: "",
   addressLine2: "",
   city: "",
@@ -40,6 +43,7 @@ export function recipientFrom(
   return {
     name: saved?.name ?? "",
     phone: saved?.phone ?? "",
+    alternatePhone: saved?.alternatePhone ?? "",
     addressLine1: saved?.addressLine1 ?? "",
     addressLine2: saved?.addressLine2 ?? "",
     city: saved?.city ?? "",
@@ -63,6 +67,10 @@ export function validateRecipient(value: RecipientForm): RecipientErrors {
   } else if (!/^[+\d][\d\s-]*$/.test(phone) || phone.length > 20) {
     errors.phone = "Use digits only, with an optional leading +.";
   }
+  const alt = value.alternatePhone.trim();
+  if (alt && (!/^[+\d][\d\s-]*$/.test(alt) || alt.length > 20)) {
+    errors.alternatePhone = "Use digits only, with an optional leading +.";
+  }
   if (!value.addressLine1.trim()) errors.addressLine1 = "Enter the delivery address.";
   if (!value.city.trim()) errors.city = "Enter a city.";
   if (!value.state.trim()) errors.state = "Enter a state or region.";
@@ -74,6 +82,7 @@ export function toRecipientPayload(value: RecipientForm) {
   return {
     name: value.name.trim(),
     phone: value.phone.trim(),
+    alternatePhone: value.alternatePhone.trim() || undefined,
     addressLine1: value.addressLine1.trim(),
     addressLine2: value.addressLine2.trim() || undefined,
     city: value.city.trim(),
@@ -197,7 +206,7 @@ export function RecipientFields({
           </datalist>
         </>
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Recipient name" htmlFor={`${idPrefix}-name`} error={errors.name}>
           <Input {...field("name")} list={autofill ? namesId : undefined} autoComplete={autofill ? "off" : undefined} />
         </Field>
@@ -208,6 +217,9 @@ export function RecipientFields({
             list={autofill ? phonesId : undefined}
             autoComplete={autofill ? "off" : undefined}
           />
+        </Field>
+        <Field label="Alternate phone (optional)" htmlFor={`${idPrefix}-alternatePhone`} error={errors.alternatePhone}>
+          <Input type="tel" {...field("alternatePhone")} />
         </Field>
       </div>
       <Field label="Address line 1" htmlFor={`${idPrefix}-addressLine1`} error={errors.addressLine1}>

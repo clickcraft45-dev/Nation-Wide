@@ -21,6 +21,7 @@ const PUBLIC_CUSTOMER_SELECT = {
   id: true,
   name: true,
   phone: true,
+  alternatePhone: true,
   email: true,
   address: true,
   isB2b: true,
@@ -45,6 +46,7 @@ export class CustomersService {
         data: {
           name: dto.name,
           phone: dto.phone,
+          alternatePhone: dto.alternatePhone || null,
           email: dto.email,
           address: dto.address,
           consentSource: dto.consentSource,

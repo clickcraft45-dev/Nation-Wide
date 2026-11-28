@@ -69,6 +69,7 @@ function toQuoteDtoBase<TOption>(
       ? {
           name: quote.originName,
           phone: quote.originPhone!,
+          alternatePhone: quote.originAltPhone,
           addressLine1: quote.originAddressLine1!,
           addressLine2: quote.originAddressLine2,
           city: quote.originCity!,
@@ -81,6 +82,7 @@ function toQuoteDtoBase<TOption>(
     destination: {
       name: quote.destName,
       phone: quote.destPhone,
+      alternatePhone: quote.destAltPhone,
       addressLine1: quote.destAddressLine1,
       addressLine2: quote.destAddressLine2,
       city: quote.destCity,

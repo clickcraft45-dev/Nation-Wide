@@ -137,6 +137,20 @@ export function saveDefaults(sheet: AwbSheet): void {
 }
 
 /** The sheet as the order, its pickup and the customer describe the shipment. */
+/**
+ * The shipper's Telephone on the AWB: the pickup contact's number, or the alternate one when that
+ * would only repeat the Mobile, so the carrier has two ways to reach the shipper.
+ */
+function shipperTelephone(
+  pickup: { pickupContactPhone?: string | null; pickupContactAltPhone?: string | null } | null,
+  customer: { phone: string; alternatePhone?: string | null } | null,
+): string {
+  const main = pickup?.pickupContactPhone || customer?.phone || "";
+  const mobile = customer?.phone ?? pickup?.pickupContactPhone ?? "";
+  const alt = pickup?.pickupContactAltPhone || customer?.alternatePhone || "";
+  return main === mobile && alt ? alt : main;
+}
+
 export function sheetFromOrder(
   order: OrderDto | null,
   customer: CustomerDto | null,
@@ -165,7 +179,7 @@ export function sheetFromOrder(
     city: pickup?.pickupCity || "",
     state: pickup?.pickupState || "",
     pincode: pickup?.pickupPostalCode || "",
-    telephone: pickup?.pickupContactPhone || customer?.phone || "",
+    telephone: shipperTelephone(pickup, customer),
     mobile: customer?.phone ?? pickup?.pickupContactPhone ?? "",
     email: customer?.email ?? "",
     country: "INDIA",
@@ -182,7 +196,8 @@ export function sheetFromOrder(
     city: recipient?.city ?? pickup?.destCity ?? "",
     state: recipient?.state ?? pickup?.destState ?? "",
     pincode: recipient?.postalCode ?? pickup?.destPostalCode ?? "",
-    telephone: recipient?.phone ?? "",
+    // Mobile is the main number; Telephone carries the alternate one when there is one.
+    telephone: recipient?.alternatePhone || recipient?.phone || "",
     mobile: recipient?.phone ?? "",
     country: (pickup?.destCountry ?? "").toUpperCase(),
   };

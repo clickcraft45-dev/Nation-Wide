@@ -129,6 +129,9 @@ export default function AdminOrderDetailPage() {
                         {customer.name}
                       </Link>
                       <p className="text-muted-foreground">{customer.phone}</p>
+                      {customer.alternatePhone && (
+                        <p className="text-muted-foreground">{customer.alternatePhone} (alternate)</p>
+                      )}
                       {customer.email && (
                         <p className="text-muted-foreground">
                           {customer.email}
@@ -215,6 +218,7 @@ function ConsigneeCard({ order, pickup }: { order: OrderDto; pickup: PickupReque
   const c = order.consignee;
   const name = fromPickup?.name ?? c?.name ?? null;
   const phone = fromPickup?.phone ?? c?.phone ?? null;
+  const altPhone = (fromPickup ? fromPickup.alternatePhone : c?.alternatePhone) ?? null;
   const lines = fromPickup
     ? [
         fromPickup.addressLine1,
@@ -245,6 +249,11 @@ function ConsigneeCard({ order, pickup }: { order: OrderDto; pickup: PickupReque
             {phone && (
               <a href={`tel:${phone}`} className="block text-muted-foreground hover:text-foreground hover:underline">
                 {phone}
+              </a>
+            )}
+            {altPhone && (
+              <a href={`tel:${altPhone}`} className="block text-muted-foreground hover:text-foreground hover:underline">
+                {altPhone} <span className="text-xs">(alternate)</span>
               </a>
             )}
             {address.map((line, i) => (

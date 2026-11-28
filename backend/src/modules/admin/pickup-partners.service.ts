@@ -59,6 +59,7 @@ export class PickupPartnersService {
         role: 'PICKUP_PARTNER',
         name: dto.name,
         phone: dto.phone,
+        alternatePhone: dto.alternatePhone || null,
       },
     });
 

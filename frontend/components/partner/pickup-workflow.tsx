@@ -614,6 +614,17 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
                   <Phone className="h-3.5 w-3.5" aria-hidden />
                   {pickup.pickupContactPhone}
                 </a>
+                {pickup.pickupContactAltPhone && (
+                  // A second number for when the first does not answer at the door.
+                  <a
+                    href={`tel:${pickup.pickupContactAltPhone}`}
+                    className="mt-1 flex min-h-11 items-center gap-1.5 text-primary"
+                  >
+                    <Phone className="h-3.5 w-3.5" aria-hidden />
+                    {pickup.pickupContactAltPhone}
+                    <span className="text-xs text-muted-foreground">alternate</span>
+                  </a>
+                )}
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Pickup Address</p>

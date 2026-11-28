@@ -26,6 +26,7 @@ export function EditAdminUserDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(user.name ?? "");
   const [phone, setPhone] = useState(user.phone ?? "");
+  const [alternatePhone, setAlternatePhone] = useState(user.alternatePhone ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -47,6 +48,8 @@ export function EditAdminUserDialog({
       const updated = await apiClient.patch<AdminUserDto>(`/admin/users/${user.id}`, {
         name: name.trim() || undefined,
         phone: phone.trim() || undefined,
+        // Null clears a number that was removed.
+        alternatePhone: alternatePhone.trim() || null,
       });
 
       // Only when one was typed. Sent separately on purpose — see the class doc above.
@@ -89,6 +92,17 @@ export function EditAdminUserDialog({
                 placeholder="+919876543210"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-alt-phone">Alternate phone (optional)</Label>
+              <Input
+                id="edit-alt-phone"
+                type="tel"
+                placeholder="+919876543210"
+                value={alternatePhone}
+                onChange={(e) => setAlternatePhone(e.target.value)}
               />
             </div>
 

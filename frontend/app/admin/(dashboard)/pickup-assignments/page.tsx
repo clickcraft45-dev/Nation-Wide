@@ -269,7 +269,10 @@ export default function AdminPickupAssignmentsPage() {
                     >
                       {p.customerName}
                     </Link>
-                    <p className="text-xs text-muted-foreground">{p.pickupContactPhone}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {p.pickupContactPhone}
+                      {p.pickupContactAltPhone && ` / ${p.pickupContactAltPhone}`}
+                    </p>
                   </TableCell>
                   <TableCell className="max-w-64">
                     <p className="truncate text-foreground">

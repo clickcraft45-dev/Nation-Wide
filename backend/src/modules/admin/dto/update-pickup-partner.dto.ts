@@ -9,6 +9,11 @@ export class UpdatePickupPartnerDto {
   @IsString()
   phone?: string;
 
+  /** A second number to try. Null clears it. */
+  @IsOptional()
+  @IsString()
+  alternatePhone?: string | null;
+
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;

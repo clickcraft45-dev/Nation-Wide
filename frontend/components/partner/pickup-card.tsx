@@ -78,7 +78,9 @@ export function googleCalendarUrl(pickup: PickupRequestDto): string | null {
     .filter(Boolean)
     .join(", ");
   const details = [
-    `Contact: ${pickup.pickupContactName}, ${pickup.pickupContactPhone}`,
+    `Contact: ${pickup.pickupContactName}, ${pickup.pickupContactPhone}${
+      pickup.pickupContactAltPhone ? ` / ${pickup.pickupContactAltPhone}` : ""
+    }`,
     pickup.pickupInstructions ? `Instructions: ${pickup.pickupInstructions}` : null,
     `Open in NationWide: ${SITE_URL}/partner/pickups/${pickup.id}`,
   ]

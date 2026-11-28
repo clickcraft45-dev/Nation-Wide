@@ -182,6 +182,8 @@ model Customer {
   id                 String   @id @default(uuid())
   name               String
   phone              String   @unique // E.164 normalized
+  /// A second number to try when the first does not answer.
+  alternatePhone     String?  @map("alternate_phone")
   email              String?  @unique // required + unique only for self-registered (login-capable) customers
   address            String?
   // Set only for GST-registered (B2B) customers. Null means unregistered/B2C, which changes the
@@ -392,6 +394,7 @@ model Quote {
   // redesign — see CreateAdminQuoteDto.
   originName         String? @map("origin_name")
   originPhone        String? @map("origin_phone")
+  originAltPhone     String? @map("origin_alt_phone")
   originAddressLine1 String? @map("origin_address_line1")
   originAddressLine2 String? @map("origin_address_line2")
   originCity         String? @map("origin_city")
@@ -405,6 +408,7 @@ model Quote {
   // PickupRequest.recipientVerifiedAt). The admin manual-quote flow still always supplies it.
   destName         String? @map("dest_name")
   destPhone        String? @map("dest_phone")
+  destAltPhone     String? @map("dest_alt_phone")
   destAddressLine1 String? @map("dest_address_line1")
   destAddressLine2 String? @map("dest_address_line2")
   destCity         String? @map("dest_city")
@@ -526,6 +530,7 @@ model PickupRequest {
   dropAtWarehouse    Boolean   @default(false) @map("drop_at_warehouse")
   pickupContactName  String    @map("pickup_contact_name")
   pickupContactPhone String    @map("pickup_contact_phone")
+  pickupContactAltPhone String? @map("pickup_contact_alt_phone")
   pickupAddressLine1 String    @map("pickup_address_line1")
   pickupAddressLine2 String?   @map("pickup_address_line2")
   pickupCity         String    @map("pickup_city")
@@ -1023,6 +1028,7 @@ model AdminUser {
   // generically useful for any AdminUser going forward.
   name               String?
   phone              String?
+  alternatePhone     String?   @map("alternate_phone")
   // PICKUP_PARTNER only: where the partner's phone was when they last opened the app — fetched once
   // per session, not tracked, so staff can pick someone nearby when assigning a pickup by hand.
   lastLatitude       Float?    @map("last_latitude")

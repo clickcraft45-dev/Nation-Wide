@@ -12,11 +12,12 @@ import { PhoneInput } from "@/components/ui/phone-input";
 interface FormState {
   name: string;
   phone: string;
+  alternatePhone: string;
   email: string;
   address: string;
 }
 
-const EMPTY: FormState = { name: "", phone: "", email: "", address: "" };
+const EMPTY: FormState = { name: "", phone: "", alternatePhone: "", email: "", address: "" };
 
 /**
  * A new customer, or with `business` a new business account.
@@ -48,6 +49,9 @@ export function CreateCustomerDialog({
     if (!/^\+[1-9]\d{7,14}$/.test(form.phone)) {
       next.phone = "Phone must be in E.164 format, e.g. +919876543210.";
     }
+    if (form.alternatePhone && !/^\+[1-9]\d{7,14}$/.test(form.alternatePhone)) {
+      next.alternatePhone = "Alternate phone must be in E.164 format, e.g. +919876543210.";
+    }
     if (business && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       next.email = "The invitation is sent here, so a valid email is required.";
     }
@@ -66,6 +70,7 @@ export function CreateCustomerDialog({
       customer = await apiClient.post<CustomerDto>("/customers", {
         name: form.name.trim(),
         phone: form.phone.trim(),
+        alternatePhone: form.alternatePhone.trim() || undefined,
         email: form.email.trim() || undefined,
         address: form.address.trim() || undefined,
         consentSource: business ? "admin_b2b_invite" : "staff_entry",
@@ -160,6 +165,17 @@ export function CreateCustomerDialog({
                   error={Boolean(errors.phone)}
                 />
                 {errors.phone && <FieldError>{errors.phone}</FieldError>}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor={`${noun}-alt-phone`}>Alternate phone (optional)</Label>
+                <PhoneInput
+                  id={`${noun}-alt-phone`}
+                  value={form.alternatePhone}
+                  onChange={(alternatePhone) => setForm((f) => ({ ...f, alternatePhone }))}
+                  error={Boolean(errors.alternatePhone)}
+                />
+                {errors.alternatePhone && <FieldError>{errors.alternatePhone}</FieldError>}
               </div>
             </div>
 

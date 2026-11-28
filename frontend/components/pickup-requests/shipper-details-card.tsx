@@ -13,6 +13,7 @@ import { SuggestionList } from "@/components/ui/suggestion-list";
 type Form = {
   contactName: string;
   contactPhone: string;
+  contactAltPhone: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -23,6 +24,7 @@ type Form = {
 const fromPickup = (p: PickupRequestDto): Form => ({
   contactName: p.pickupContactName ?? "",
   contactPhone: p.pickupContactPhone ?? "",
+  contactAltPhone: p.pickupContactAltPhone ?? "",
   addressLine1: p.pickupAddressLine1 ?? "",
   addressLine2: p.pickupAddressLine2 ?? "",
   city: p.pickupCity ?? "",
@@ -33,6 +35,7 @@ const fromPickup = (p: PickupRequestDto): Form => ({
 const fromSaved = (a: SavedPickupAddressDto): Form => ({
   contactName: a.contactName,
   contactPhone: a.contactPhone,
+  contactAltPhone: a.contactAltPhone ?? "",
   addressLine1: a.addressLine1,
   addressLine2: a.addressLine2 ?? "",
   city: a.city,
@@ -118,6 +121,7 @@ export function ShipperDetailsCard({
     try {
       const updated = await apiClient.patch<PickupRequestDto>(`/admin/pickup-requests/${pickup.id}/shipper-details`, {
         ...form,
+        contactAltPhone: form.contactAltPhone.trim() || null,
         addressLine2: form.addressLine2.trim() || undefined,
       });
       onChange(updated);
@@ -156,6 +160,7 @@ export function ShipperDetailsCard({
         <div className="grid gap-4 sm:grid-cols-2">
           {text("contactName", "Contact name")}
           {text("contactPhone", "Telephone", { type: "tel", inputMode: "tel" })}
+          {text("contactAltPhone", "Alternate phone (optional)", { type: "tel", inputMode: "tel" })}
           {text("addressLine1", "Address 1")}
           {text("addressLine2", "Address 2 (optional)")}
           <div className="space-y-1.5">

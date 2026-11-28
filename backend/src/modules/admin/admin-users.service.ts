@@ -93,6 +93,7 @@ export class AdminUsersService {
         role: dto.role,
         name: dto.name,
         phone: dto.phone,
+        alternatePhone: dto.alternatePhone || null,
       },
     });
 

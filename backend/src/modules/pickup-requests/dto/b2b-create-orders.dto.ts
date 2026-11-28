@@ -42,6 +42,12 @@ export class B2bPickupDto {
   @MaxLength(20)
   pickupContactPhone!: string;
 
+  /** A second number for the pickup contact. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  pickupContactAltPhone?: string;
+
   @IsString()
   @MinLength(1)
   @MaxLength(200)

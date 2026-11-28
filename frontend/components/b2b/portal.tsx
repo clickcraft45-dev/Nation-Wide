@@ -65,6 +65,7 @@ const TABS: { value: Tab; label: string }[] = [
 interface PickupForm {
   contactName: string;
   contactPhone: string;
+  contactAltPhone: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -98,6 +99,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
   const [pickup, setPickup] = useState<PickupForm>({
     contactName: "",
     contactPhone: "",
+    contactAltPhone: "",
     addressLine1: "",
     addressLine2: "",
     city: "",
@@ -140,6 +142,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
             ...p,
             contactName: last.contactName,
             contactPhone: last.contactPhone,
+            contactAltPhone: last.contactAltPhone ?? "",
             addressLine1: last.addressLine1,
             addressLine2: last.addressLine2 ?? "",
             city: last.city,
@@ -229,6 +232,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
       pickup: {
         pickupContactName: pickup.contactName.trim(),
         pickupContactPhone: pickup.contactPhone.trim(),
+        pickupContactAltPhone: pickup.contactAltPhone.trim() || undefined,
         pickupAddressLine1: pickup.addressLine1.trim(),
         pickupAddressLine2: pickup.addressLine2.trim() || undefined,
         pickupCity: pickup.city.trim(),
@@ -439,6 +443,14 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                       value={pickup.contactPhone}
                       onChange={(e) => setPickup((p) => ({ ...p, contactPhone: e.target.value }))}
                       error={Boolean(errors.contactPhone)}
+                    />
+                  </Field>
+                  <Field label="Alternate phone (optional)" htmlFor="pickup-alt-phone">
+                    <Input
+                      id="pickup-alt-phone"
+                      type="tel"
+                      value={pickup.contactAltPhone}
+                      onChange={(e) => setPickup((p) => ({ ...p, contactAltPhone: e.target.value }))}
                     />
                   </Field>
                 </div>

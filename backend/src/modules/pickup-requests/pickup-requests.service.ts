@@ -106,6 +106,7 @@ const withDetails = {
       select: {
         destName: true,
         destPhone: true,
+        destAltPhone: true,
         destAddressLine1: true,
         destAddressLine2: true,
         destCity: true,
@@ -245,6 +246,7 @@ type PickupLogistics = Pick<
   | 'dropAtWarehouse'
   | 'pickupContactName'
   | 'pickupContactPhone'
+  | 'pickupContactAltPhone'
   | 'pickupAddressLine1'
   | 'pickupAddressLine2'
   | 'pickupCity'
@@ -265,6 +267,7 @@ function pickupLogisticsData(dto: PickupLogistics) {
     dropAtWarehouse: dto.dropAtWarehouse,
     pickupContactName: dto.pickupContactName,
     pickupContactPhone: dto.pickupContactPhone,
+    pickupContactAltPhone: dto.pickupContactAltPhone?.trim() || null,
     pickupAddressLine1: pickup ? (dto.pickupAddressLine1 ?? '') : '',
     pickupAddressLine2: pickup ? (dto.pickupAddressLine2 ?? null) : null,
     pickupCity: pickup ? (dto.pickupCity ?? '') : '',
@@ -284,6 +287,7 @@ function recipientToQuoteData(recipient: RecipientAddressDto) {
   return {
     destName: recipient.name,
     destPhone: recipient.phone,
+    destAltPhone: recipient.alternatePhone?.trim() || null,
     destAddressLine1: recipient.addressLine1,
     destAddressLine2: recipient.addressLine2 || null,
     destCity: recipient.city,
@@ -845,7 +849,7 @@ export class PickupRequestsService {
   ): Promise<B2bOrderResultDto[]> {
     const customer = await this.prisma.customer.findUnique({
       where: { id: dto.customerId },
-      select: { id: true, name: true, phone: true },
+      select: { id: true, name: true, phone: true, alternatePhone: true },
     });
     if (!customer) {
       throw new NotFoundException(`Customer ${dto.customerId} not found`);
@@ -863,6 +867,7 @@ export class PickupRequestsService {
           dropAtWarehouse: true,
           pickupContactName: customer.name,
           pickupContactPhone: customer.phone,
+          pickupContactAltPhone: customer.alternatePhone ?? undefined,
         }),
       ];
     }
@@ -1557,6 +1562,7 @@ export class PickupRequestsService {
     const next = {
       pickupContactName: dto.contactName.trim(),
       pickupContactPhone: dto.contactPhone.trim(),
+      pickupContactAltPhone: dto.contactAltPhone?.trim() || null,
       pickupAddressLine1: dto.addressLine1.trim(),
       pickupAddressLine2: dto.addressLine2?.trim() || null,
       pickupCity: dto.city.trim(),

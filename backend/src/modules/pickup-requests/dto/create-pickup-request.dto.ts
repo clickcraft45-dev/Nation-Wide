@@ -41,6 +41,12 @@ export class CreatePickupRequestDto {
   @MaxLength(20)
   pickupContactPhone!: string;
 
+  /** A second number for the pickup contact. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  pickupContactAltPhone?: string;
+
   // The pickup address is only collected when a partner is coming to fetch the parcel — a
   // warehouse drop-off has none, and must not be rejected for leaving it blank.
   @ValidateIf(needsPickupAddress)

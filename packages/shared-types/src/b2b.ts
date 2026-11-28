@@ -68,6 +68,7 @@ export interface B2bCreateOrdersDto {
   pickup: {
     pickupContactName: string;
     pickupContactPhone: string;
+    pickupContactAltPhone?: string;
     pickupAddressLine1: string;
     pickupAddressLine2?: string;
     pickupCity: string;

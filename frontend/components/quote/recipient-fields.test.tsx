@@ -8,6 +8,8 @@ import {
   matchSavedRecipient,
   RecipientFields,
   recipientFrom,
+  toRecipientPayload,
+  validateRecipient,
   type RecipientForm,
 } from "./recipient-fields";
 
@@ -96,5 +98,28 @@ describe("RecipientFields autofill", () => {
     const list = screen.getByLabelText("Recipient name").getAttribute("list");
     const options = [...document.querySelectorAll(`datalist[id="${list}"] option`)].map((o) => o.getAttribute("value"));
     expect(options).toEqual(["Anitha Rao", "Kiran Shah"]);
+  });
+});
+
+describe("alternate phone", () => {
+  const filled: RecipientForm = {
+    ...emptyRecipient,
+    name: "Ravi Kumar",
+    phone: "+1 416 555 0134",
+    addressLine1: "88 Bloor St",
+    city: "Toronto",
+    state: "Ontario",
+    postalCode: "M4W 3L4",
+  };
+
+  it("is optional, checked when given, and sent only when typed", () => {
+    expect(validateRecipient(filled).alternatePhone).toBeUndefined();
+    expect(toRecipientPayload(filled).alternatePhone).toBeUndefined();
+    expect(validateRecipient({ ...filled, alternatePhone: "call after 6" }).alternatePhone).toBeTruthy();
+    expect(toRecipientPayload({ ...filled, alternatePhone: " +1 416 555 0199 " }).alternatePhone).toBe("+1 416 555 0199");
+  });
+
+  it("is filled back from a saved consignee", () => {
+    expect(recipientFrom({ ...filled, alternatePhone: "+1 416 555 0199" }).alternatePhone).toBe("+1 416 555 0199");
   });
 });

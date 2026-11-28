@@ -2,6 +2,8 @@ export interface CustomerDto {
   id: string;
   name: string;
   phone: string;
+  /** A second number to try when the first does not answer. */
+  alternatePhone: string | null;
   email: string | null;
   address: string | null;
   /** A business account: signs in and lands on the B2B portal. Set by admin invite only. */

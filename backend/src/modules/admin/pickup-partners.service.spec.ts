@@ -114,6 +114,7 @@ describe('PickupPartnersService', () => {
           role: 'PICKUP_PARTNER',
           name: 'New Partner',
           phone: '+919000000003',
+          alternatePhone: null,
         },
       });
     });

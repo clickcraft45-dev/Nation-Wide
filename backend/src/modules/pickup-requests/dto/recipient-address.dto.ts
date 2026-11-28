@@ -15,6 +15,12 @@ export class RecipientAddressDto {
   @MaxLength(20)
   phone!: string;
 
+  /** A second number to try when the first does not answer. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  alternatePhone?: string | null;
+
   @IsString()
   @MinLength(1)
   @MaxLength(200)

@@ -97,6 +97,7 @@ export interface AdminUserDto {
   email: string;
   name: string | null;
   phone: string | null;
+  alternatePhone: string | null;
   role: ManagedAdminRole;
   isActive: boolean;
   createdAt: string; // ISO 8601
@@ -111,12 +112,14 @@ export interface CreateAdminUserDto {
   role: 'ADMIN' | 'SUPER_ADMIN';
   name?: string;
   phone?: string;
+  alternatePhone?: string | null;
 }
 
 /** Every field optional — the dashboard PATCHes only what changed. */
 export interface UpdateAdminUserDto {
   name?: string;
   phone?: string;
+  alternatePhone?: string | null;
   role?: ManagedAdminRole;
   /** Deactivating also revokes the account's refresh token, ending its sessions. */
   isActive?: boolean;

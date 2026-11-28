@@ -119,7 +119,10 @@ export default function WarehouseDropoffsPage() {
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {p.pickupContactName}
-                  <p className="text-xs">{p.pickupContactPhone}</p>
+                  <p className="text-xs">
+                    {p.pickupContactPhone}
+                    {p.pickupContactAltPhone && ` / ${p.pickupContactAltPhone}`}
+                  </p>
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-muted-foreground">
                   {p.shipmentType.charAt(0) + p.shipmentType.slice(1).toLowerCase()}

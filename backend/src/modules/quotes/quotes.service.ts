@@ -130,6 +130,7 @@ export class QuotesService {
           // manual-quote flow still always supplies it.
           originName: dto.origin?.name ?? null,
           originPhone: dto.origin?.phone ?? null,
+          originAltPhone: dto.origin?.alternatePhone?.trim() || null,
           originAddressLine1: dto.origin?.addressLine1 ?? null,
           originAddressLine2: dto.origin?.addressLine2 ?? null,
           originCity: dto.origin?.city ?? null,
@@ -140,6 +141,7 @@ export class QuotesService {
           // The customer may leave the recipient for the pickup partner to take down at the door.
           destName: dto.destination.name || null,
           destPhone: dto.destination.phone || null,
+          destAltPhone: dto.destination.alternatePhone?.trim() || null,
           destAddressLine1: dto.destination.addressLine1 || null,
           destAddressLine2: dto.destination.addressLine2 || null,
           destCity: dto.destination.city || null,

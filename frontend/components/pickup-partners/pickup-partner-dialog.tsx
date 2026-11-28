@@ -23,6 +23,7 @@ export function PickupPartnerDialog({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [alternatePhone, setAlternatePhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { showToast } = useToast();
@@ -41,6 +42,7 @@ export function PickupPartnerDialog({
         email: email.trim(),
         name: name.trim() || undefined,
         phone: phone.trim() || undefined,
+        alternatePhone: alternatePhone.trim() || undefined,
       });
       showToast({ variant: "success", title: "Pickup partner created" });
       onSaved(saved);
@@ -48,6 +50,7 @@ export function PickupPartnerDialog({
       setEmail("");
       setName("");
       setPhone("");
+      setAlternatePhone("");
     } catch (err) {
       setError(errorMessage(err, "Couldn't create the partner. Please try again."));
     } finally {
@@ -68,6 +71,10 @@ export function PickupPartnerDialog({
             <div className="space-y-1.5">
               <Label htmlFor="partner-phone">Phone</Label>
               <PhoneInput id="partner-phone" value={phone} onChange={setPhone} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="partner-alt-phone">Alternate phone (optional)</Label>
+              <PhoneInput id="partner-alt-phone" value={alternatePhone} onChange={setAlternatePhone} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="partner-email">Email</Label>
