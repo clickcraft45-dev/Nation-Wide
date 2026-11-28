@@ -182,6 +182,21 @@ describe('CancellationReceiptsService', () => {
     expect(prisma.auditLog.create).toHaveBeenCalled();
   });
 
+  it('shows the refund the admin set, when given', async () => {
+    await service.issueForOrder('order-1abcdef0', 'admin-1', {
+      paid: 4820,
+      kept: 1820,
+    });
+    expect(prisma.cancellationReceipt.create.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({
+        paidAmount: 4820,
+        cancellationFee: 1820,
+        refundDue: 3000,
+        balanceDue: 0,
+      }),
+    );
+  });
+
   it('returns the receipt already issued instead of numbering a second one', async () => {
     prisma.cancellationReceipt.findUnique.mockResolvedValue({ id: 'cxl-old' });
     const receipt = await service.issueForOrder('order-1abcdef0', 'admin-1');

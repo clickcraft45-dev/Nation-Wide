@@ -18,6 +18,7 @@ import { toOrderDto } from '../orders/order.mapper';
 import { UpdateOrderPaymentDto } from './dto/update-order-payment.dto';
 import { CancelOrderDto } from '../orders/dto/cancel-order.dto';
 import { SetOrderReturnedDto } from './dto/set-order-returned.dto';
+import { ForceCancelOrderDto } from './dto/force-cancel-order.dto';
 
 @Controller('admin/orders')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -40,6 +41,23 @@ export class AdminOrdersController {
   ): Promise<OrderDto> {
     const order = await this.ordersService.cancel(id, dto.reason, user.sub);
     return toOrderDto(order);
+  }
+
+  // After the AWB, even in transit: the admin sets the refund, a cancellation receipt follows.
+  @Post(':id/force-cancel')
+  async forceCancel(
+    @Param('id') id: string,
+    @Body() dto: ForceCancelOrderDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<OrderDto> {
+    return toOrderDto(
+      await this.ordersService.forceCancel(
+        id,
+        dto.reason,
+        dto.refundAmount,
+        user.sub,
+      ),
+    );
   }
 
   // Whether the goods came back, which is a different question from whether the money did — see

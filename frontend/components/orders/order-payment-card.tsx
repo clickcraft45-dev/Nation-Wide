@@ -12,6 +12,7 @@ import { PaymentStatusBadge } from "@/components/ui/status-badge";
 import { RefundDialog } from "@/components/payments/refund-dialog";
 import { useToast } from "@/components/ui/toast";
 import { describeOrderPayment } from "@/components/payments/payment-method-label";
+import { ForceCancelDialog } from "@/components/orders/force-cancel-dialog";
 
 function money(amount: number | null): string {
   return amount == null ? "—" : `₹${amount.toLocaleString("en-IN")}`;
@@ -189,6 +190,18 @@ export function OrderPaymentCard({
           <Button variant="secondary" size="sm" onClick={openCancel}>
             Cancel order
           </Button>
+        )}
+        {/* After the AWB, even in transit: only an admin, who sets the refund. */}
+        {!order.isCancellableByCustomer && order.status !== "CANCELLED" && order.status !== "COMPLETED" && (
+          <ForceCancelDialog
+            order={order}
+            onDone={onChanged}
+            trigger={
+              <Button variant="secondary" size="sm">
+                Cancel in transit
+              </Button>
+            }
+          />
         )}
       </CardContent>
 

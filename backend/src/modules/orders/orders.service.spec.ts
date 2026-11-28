@@ -524,6 +524,75 @@ describe('OrdersService', () => {
     });
   });
 
+  describe('admin cancel after the AWB (force cancel)', () => {
+    const inTransit = {
+      ...orderWithShipments,
+      status: 'CONFIRMED' as const,
+      paymentStatus: 'PAID' as const,
+      paidAt: new Date('2026-11-20T10:00:00Z'),
+      paidAmount: 4820,
+      refundedAmount: null,
+      shipments: [
+        {
+          id: 'shipment-1',
+          externalTrackingNumbers: [{ externalTrackingNumber: '300002297' }],
+        },
+      ],
+    };
+
+    it('cancels in transit, records the refund and keeps the rest, with a receipt', async () => {
+      prisma.order.findUnique.mockResolvedValue(inTransit);
+
+      await service.forceCancel(
+        'order-1',
+        'Customer recalled the parcel',
+        3000,
+        'admin-1',
+      );
+
+      expect(prisma.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'order-1' },
+          data: expect.objectContaining({
+            status: 'CANCELLED',
+            cancellationFee: 1820,
+            paymentStatus: 'REFUNDED',
+            refundedAmount: 3000,
+            dueAmount: null,
+          }),
+        }),
+      );
+      expect(cancellationReceipts.issueQuietly).toHaveBeenCalledWith(
+        'order-1',
+        'admin-1',
+        {
+          paid: 4820,
+          kept: 1820,
+        },
+      );
+      // The shipment's own invoice bills it: no second fee invoice.
+      expect(invoices.issueCustom).not.toHaveBeenCalled();
+    });
+
+    it('refuses a refund larger than what was paid', async () => {
+      prisma.order.findUnique.mockResolvedValue(inTransit);
+      await expect(
+        service.forceCancel('order-1', 'Recalled', 5000, 'admin-1'),
+      ).rejects.toThrow(/cannot be more than the 4820/);
+      expect(prisma.order.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses an order already cancelled or delivered', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        ...inTransit,
+        status: 'COMPLETED',
+      });
+      await expect(
+        service.forceCancel('order-1', 'x y z', 0, 'admin-1'),
+      ).rejects.toThrow(/delivered/);
+    });
+  });
+
   describe('what a cancellation drags with it', () => {
     it('calls off the pickup, so no partner is sent to a door for nothing', async () => {
       await service.cancel('order-1', 'Not needed', 'customer-1', 'customer-1');

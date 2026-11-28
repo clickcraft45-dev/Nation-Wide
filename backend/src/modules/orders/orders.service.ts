@@ -664,6 +664,97 @@ export class OrdersService {
     return this.findOne(id);
   }
 
+  /**
+   * An admin calls an order off after the AWB, even with the parcel in transit, which the
+   * customer's own cancel does not allow. The admin says how much of what was paid goes back; the
+   * rest is kept as the cancellation charge. The refund is recorded on the order and a
+   * cancellation receipt is issued showing paid, kept and refunded.
+   *
+   * No separate fee invoice: the shipment's own GST invoice already bills it, and a second would
+   * bill the same supply twice.
+   */
+  async forceCancel(
+    id: string,
+    reason: string,
+    refundAmount: number,
+    actorId: string,
+  ): Promise<OrderWithShipments> {
+    const order = await this.findOne(id);
+    if (order.status === 'CANCELLED') {
+      throw new BadRequestException('This order is already cancelled.');
+    }
+    if (order.status === 'COMPLETED') {
+      throw new BadRequestException(
+        'This order is already delivered and completed.',
+      );
+    }
+    const paid = order.paidAt
+      ? round2(
+          Math.max(0, (order.paidAmount ?? 0) - (order.refundedAmount ?? 0)),
+        )
+      : 0;
+    const refund = round2(refundAmount);
+    if (refund > paid) {
+      throw new BadRequestException(
+        paid > 0
+          ? `The refund cannot be more than the ${paid} paid on this order.`
+          : 'Nothing was paid on this order, so there is nothing to refund.',
+      );
+    }
+    const kept = round2(paid - refund);
+    const now = new Date();
+    const note = reason.trim();
+
+    await this.prisma.order.update({
+      where: { id },
+      data: {
+        status: 'CANCELLED',
+        cancelledAt: now,
+        cancellationReason: note,
+        cancellationFee: kept,
+        ...(refund > 0
+          ? {
+              paymentStatus: 'REFUNDED' as const,
+              refundedAmount: round2((order.refundedAmount ?? 0) + refund),
+              refundedAt: now,
+              refundNote: `Cancelled: ${note}`,
+            }
+          : {}),
+        // Nothing is owed on an order that has been called off.
+        dueAmount: null,
+      },
+    });
+
+    if (order.pickupRequest) {
+      await this.prisma.pickupRequest.updateMany({
+        where: { orderId: id, status: { not: 'COMPLETED' } },
+        data: { status: 'CANCELLED', rejectionReason: note },
+      });
+    }
+
+    await this.cancellationReceipts.issueQuietly(id, actorId, { paid, kept });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'ORDER_FORCE_CANCELLED',
+        entity: 'Order',
+        entityId: id,
+        before: {
+          status: order.status,
+          paymentStatus: order.paymentStatus,
+          awbMapped: order.shipments.some(
+            (s) => s.externalTrackingNumbers.length > 0,
+          ),
+        },
+        after: { status: 'CANCELLED', paid, refund, kept },
+        reason: note,
+      },
+    });
+
+    return this.findOne(id);
+  }
+
   private async resolveProvider(providerCode?: string) {
     const code = providerCode ?? DEFAULT_PROVIDER_CODE;
     const provider = await this.prisma.shippingProvider.findUnique({

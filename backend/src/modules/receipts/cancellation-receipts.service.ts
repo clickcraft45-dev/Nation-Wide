@@ -65,6 +65,11 @@ export class CancellationReceiptsService {
   async issueForOrder(
     orderId: string,
     actorId: string | null,
+    /**
+     * What was paid and what was kept, when an admin set the refund themselves (a cancellation
+     * after the AWB): the receipt then shows exactly that, not a figure worked out again.
+     */
+    settlement?: { paid: number; kept: number },
   ): Promise<CancellationReceipt> {
     const existing = await this.prisma.cancellationReceipt.findUnique({
       where: { orderId },
@@ -94,7 +99,14 @@ export class CancellationReceiptsService {
       select: { id: true, invoiceNumber: true },
     });
 
-    const settlement = cancellationSettlement(order);
+    const worked = settlement
+      ? {
+          paid: round2(settlement.paid),
+          fee: round2(settlement.kept),
+          refundDue: round2(Math.max(0, settlement.paid - settlement.kept)),
+          balanceDue: 0,
+        }
+      : cancellationSettlement(order);
     const settings = await this.companySettings.get();
     const financialYear = indianFinancialYear(order.cancelledAt);
     const sequence = await nextSequenceNumber(
@@ -124,10 +136,10 @@ export class CancellationReceiptsService {
               .filter(Boolean)
               .join(', ')
           : null,
-        paidAmount: settlement.paid,
-        cancellationFee: settlement.fee,
-        refundDue: settlement.refundDue,
-        balanceDue: settlement.balanceDue,
+        paidAmount: worked.paid,
+        cancellationFee: worked.fee,
+        refundDue: worked.refundDue,
+        balanceDue: worked.balanceDue,
         cancelledAt: order.cancelledAt,
         cancellationReason: order.cancellationReason,
         issuedByAdminId: actorId,
@@ -169,9 +181,13 @@ export class CancellationReceiptsService {
   }
 
   /** For the cancel path: the cancellation stands even if its receipt fails to issue. */
-  async issueQuietly(orderId: string, actorId: string | null): Promise<void> {
+  async issueQuietly(
+    orderId: string,
+    actorId: string | null,
+    settlement?: { paid: number; kept: number },
+  ): Promise<void> {
     try {
-      await this.issueForOrder(orderId, actorId);
+      await this.issueForOrder(orderId, actorId, settlement);
     } catch (error) {
       this.logger.warn(
         `Order ${orderId} was cancelled but its cancellation receipt could not be issued: ${
