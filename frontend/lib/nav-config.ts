@@ -34,6 +34,7 @@ import {
   FileText,
   FileClock,
   Barcode,
+  Download,
 } from "lucide-react";
 import type { Role } from "@nationwide/shared-types";
 
@@ -147,7 +148,11 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Analytics",
-    items: [{ label: "Reports", href: "/admin/reports", icon: BarChart3 }],
+    items: [
+      { label: "Reports", href: "/admin/reports", icon: BarChart3 },
+      // ADMIN-only, matching DataExportController: the workbook holds every customer's details.
+      { label: "Data export", href: "/admin/data-export", icon: Download, roles: ["ADMIN"] },
+    ],
   },
   {
     label: "System",

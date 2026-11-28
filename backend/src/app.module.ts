@@ -28,6 +28,7 @@ import { PincodesModule } from './modules/pincodes/pincodes.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { ReceiptsModule } from './modules/receipts/receipts.module';
 import { AccountErasureModule } from './modules/account-erasure/account-erasure.module';
+import { DataExportModule } from './modules/data-export/data-export.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
 import { CouponsModule } from './modules/coupons/coupons.module';
 import { AwbBookingModule } from './modules/awb-booking/awb-booking.module';
@@ -73,6 +74,7 @@ import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storag
     InvoicesModule,
     ReceiptsModule,
     AccountErasureModule,
+    DataExportModule,
     ExpensesModule,
     CouponsModule,
     AwbBookingModule,
