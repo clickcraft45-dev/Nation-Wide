@@ -30,14 +30,14 @@ describe("GstInvoiceBuilder", () => {
     const onIssued = vi.fn();
     render(<GstInvoiceBuilder customers={[]} onIssued={onIssued} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Type details" }));
+    await userEvent.click(screen.getByRole("button", { name: "Someone else" }));
     fireEvent.change(screen.getByLabelText("Name", { selector: "#gb-bill-name" }), {
       target: { value: "Lakshmi Narayana" },
     });
-    fireEvent.change(screen.getByLabelText("Phone", { selector: "#gb-bill-phone" }), {
+    fireEvent.change(screen.getByLabelText("Phone (optional)", { selector: "#gb-bill-phone" }), {
       target: { value: "+91 98480 22338" },
     });
-    await userEvent.click(screen.getByRole("button", { name: "Same as billed to" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy from billed to" }));
     expect(screen.getByLabelText("Name", { selector: "#gb-cr-name" })).toHaveValue("Lakshmi Narayana");
 
     fireEvent.change(screen.getByLabelText("Name", { selector: "#gb-ce-name" }), {
@@ -70,11 +70,30 @@ describe("GstInvoiceBuilder", () => {
     expect(onIssued).toHaveBeenCalled();
   });
 
-  it("asks for the customer before issuing", async () => {
+  it("asks for the consignor when nobody is billed yet", async () => {
     post.mockClear();
     render(<GstInvoiceBuilder customers={[]} onIssued={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: /Issue GST invoice/ }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Pick the customer the invoice is billed to.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter the consignor's name.");
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("issues with no customer picked, billing the consignor", async () => {
+    post.mockClear();
+    render(<GstInvoiceBuilder customers={[]} onIssued={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Name", { selector: "#gb-cr-name" }), {
+      target: { value: "Ravi Teja" },
+    });
+    fireEvent.change(screen.getByLabelText("Name", { selector: "#gb-ce-name" }), {
+      target: { value: "Sravani Kolli" },
+    });
+    type("Country", "Australia");
+    type("Amount (₹, including GST)", "5000");
+    await userEvent.click(screen.getByRole("button", { name: /Issue GST invoice/ }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    const [, body] = post.mock.calls[0] as [string, Record<string, unknown>];
+    expect(body.customerId).toBeUndefined();
+    expect(body.billTo).toBeUndefined();
+    expect(body).toMatchObject({ shipment: { consignor: { name: "Ravi Teja" } } });
   });
 });

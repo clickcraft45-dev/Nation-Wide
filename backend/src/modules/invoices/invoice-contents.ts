@@ -81,6 +81,7 @@ export function cleanCustomBoxes(
 export interface InvoiceConsignee {
   name: string | null;
   phone: string | null;
+  email?: string | null;
   /** Street lines, then "City, State PIN"; blanks left out. */
   addressLines: string[];
   country: string;
@@ -148,8 +149,10 @@ export function contentsSummary(boxes: CustomsInvoiceBoxDto[]): {
 /** Who sends the shipment, as printed on a builder invoice. */
 export interface InvoiceConsignor {
   name: string;
+  legalName?: string | null;
   addressLines: string[];
   phone: string | null;
+  email?: string | null;
   /** "AADHAAR NO. 1234 5678 9012", or null when no ID was given. */
   idLine: string | null;
 }
@@ -185,8 +188,10 @@ export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
   const consignor = d.consignor?.name?.trim()
     ? {
         name: d.consignor.name.trim(),
+        legalName: clean(d.consignor.legalName),
         addressLines: lines(d.consignor.address),
         phone: clean(d.consignor.phone),
+        email: clean(d.consignor.email),
         idLine: clean(d.consignor.idNumber)
           ? [clean(d.consignor.idLabel), clean(d.consignor.idNumber)]
               .filter(Boolean)
@@ -201,6 +206,7 @@ export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
       ? {
           name: clean(d.consignee.name),
           phone: clean(d.consignee.phone),
+          email: clean(d.consignee.email),
           addressLines: lines(d.consignee.address),
           country,
         }
@@ -244,8 +250,10 @@ export function cleanShipment(
   const consignor = t(input.consignor?.name)
     ? {
         name: t(input.consignor?.name)!,
+        legalName: t(input.consignor?.legalName),
         address: t(input.consignor?.address),
         phone: t(input.consignor?.phone),
+        email: t(input.consignor?.email),
         idLabel: t(input.consignor?.idLabel),
         idNumber: t(input.consignor?.idNumber),
       }
@@ -257,6 +265,7 @@ export function cleanShipment(
           address: t(input.consignee?.address),
           country: t(input.consignee?.country)!,
           phone: t(input.consignee?.phone),
+          email: t(input.consignee?.email),
         }
       : null;
   const weight = Number(input.chargeableWeightKg);

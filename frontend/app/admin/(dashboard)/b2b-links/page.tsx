@@ -110,21 +110,16 @@ export default function AdminB2bLinksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-foreground">B2B links</h1>
-          <p className="text-sm text-muted-foreground">
-            A business is invited by email, then given standing ordering links for its teams.
-            Whoever holds a link can book shipments billed to that business, so revoking is the
-            only way to take it back.
-          </p>
+          <h1 className="text-xl font-semibold text-foreground">B2B invitations</h1>
+          <ol className="mt-1 list-inside list-decimal space-y-0.5 text-sm text-muted-foreground">
+            <li>Invite a business. They get an email to set a password and order online.</li>
+            <li>Optional: give a team an ordering link, so it can book without a login.</li>
+          </ol>
         </div>
         <div className="flex flex-wrap gap-2">
           <CreateCustomerDialog
             business
-            trigger={
-              <Button size="sm" variant="secondary">
-                + New business
-              </Button>
-            }
+            trigger={<Button size="sm">Invite a business</Button>}
             onCreated={(created) => router.push(`/admin/customers/${created.id}`)}
           />
           <GenerateLinkDialog onCreated={load} />
@@ -132,9 +127,9 @@ export default function AdminB2bLinksPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Live links" value={active.length} icon={Link2} />
+        <StatCard label="Live ordering links" value={active.length} icon={Link2} />
         <StatCard
-          label="Businesses with a live link"
+          label="Businesses with an ordering link"
           value={`${accounts.filter((a) => liveLinksOf(a.id) > 0).length} of ${accounts.length}`}
         />
         <StatCard
@@ -152,10 +147,10 @@ export default function AdminB2bLinksPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="sm:w-72">
           <SearchInput
-            placeholder="Search label, business or email…"
+            placeholder="Search business, team or email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search B2B links"
+            aria-label="Search businesses and ordering links"
           />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -172,13 +167,13 @@ export default function AdminB2bLinksPage() {
       {!isLoading && !error && visibleAccounts.length > 0 && (
         <section aria-labelledby="b2b-accounts" className="space-y-2">
           <h2 id="b2b-accounts" className="text-sm font-semibold text-foreground">
-            Business accounts
+            Businesses invited
           </h2>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Business</TableHead>
-                <TableHead>Live links</TableHead>
+                <TableHead>Ordering links</TableHead>
                 <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -200,7 +195,7 @@ export default function AdminB2bLinksPage() {
                       {live > 0 ? (
                         <Badge variant="success">{live} live</Badge>
                       ) : (
-                        <Badge variant="neutral">No link yet</Badge>
+                        <Badge variant="neutral">None</Badge>
                       )}
                     </TableCell>
                     <TableCell>
@@ -210,7 +205,7 @@ export default function AdminB2bLinksPage() {
                         trigger={
                           <Button variant="secondary" size="sm">
                             <Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                            Generate link
+                            Ordering link
                           </Button>
                         }
                       />
@@ -224,7 +219,7 @@ export default function AdminB2bLinksPage() {
       )}
 
       {!isLoading && !error && (
-        <h2 className="text-sm font-semibold text-foreground">Links</h2>
+        <h2 className="text-sm font-semibold text-foreground">Ordering links</h2>
       )}
 
       {isLoading && <TableSkeleton columns={6} />}
@@ -233,8 +228,8 @@ export default function AdminB2bLinksPage() {
       {!isLoading && !error && visible.length === 0 && (
         <EmptyState
           icon={<Link2 className="h-8 w-8" aria-hidden />}
-          title={links?.length ? "Nothing matches that search" : "No B2B links yet"}
-          description="Generate one for a business and hand it to their despatch desk."
+          title={links?.length ? "Nothing matches that search" : "No ordering links yet"}
+          description="Create one for a business team that should book without a login."
         />
       )}
 
@@ -242,7 +237,7 @@ export default function AdminB2bLinksPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Label</TableHead>
+              <TableHead>Team</TableHead>
               <TableHead>Business</TableHead>
               <TableHead>Created</TableHead>
               <TableHead>Last used</TableHead>
@@ -397,19 +392,19 @@ function GenerateLinkDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
       <span onClick={() => setOpen(true)}>
         {trigger ?? (
-          <Button size="sm">
+          <Button size="sm" variant="secondary">
             <Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-            Generate link
+            Ordering link
           </Button>
         )}
       </span>
       {open && (
         <DialogContent
-          title={created ? "Link generated" : "Generate a B2B link"}
+          title={created ? "Ordering link ready" : "New ordering link"}
           description={
             created
-              ? "Copy it now: it is stored as a hash and cannot be shown again."
-              : "Pick the business and say which team or site the link is for. New businesses are created with + New business, which emails their invitation."
+              ? "Copy it now. It cannot be shown again."
+              : "For a team that books without a login. Pick the business first, or use Invite a business if it is new."
           }
         >
           {created ? (
@@ -430,7 +425,7 @@ function GenerateLinkDialog({
                 {created.emailedTo
                   ? `Emailed to ${created.emailedTo}. `
                   : "No email on file for this business, so nothing was sent. Copy it across yourself. "}
-                Anyone with this URL can request pickups billed to {customer?.name}. Revoke it from
+                Anyone with this link can book pickups billed to {customer?.name}. Revoke it from
                 the list if it goes astray.
               </p>
               <div className="flex justify-end">
@@ -487,7 +482,7 @@ function GenerateLinkDialog({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="b2b-label">What is it for?</Label>
+                  <Label htmlFor="b2b-label">Team or site</Label>
                   <Input
                     id="b2b-label"
                     maxLength={80}
@@ -497,7 +492,7 @@ function GenerateLinkDialog({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="b2b-contact">Handed to (optional)</Label>
+                  <Label htmlFor="b2b-contact">Given to (optional)</Label>
                   <Input
                     id="b2b-contact"
                     maxLength={80}
@@ -506,10 +501,6 @@ function GenerateLinkDialog({
                     onChange={(e) => setContactName(e.target.value)}
                   />
                 </div>
-                <p className="text-xs text-muted-foreground sm:col-span-2">
-                  Several links per business is fine. One team&apos;s can be revoked without
-                  cutting off the rest, which is easier when you know who holds which.
-                </p>
               </div>
 
               {formError && <FieldError>{formError}</FieldError>}
@@ -521,7 +512,7 @@ function GenerateLinkDialog({
                   </Button>
                 </DialogClose>
                 <Button size="sm" disabled={!isValid || isSaving} onClick={create}>
-                  Generate
+                  Create link
                 </Button>
               </div>
             </div>

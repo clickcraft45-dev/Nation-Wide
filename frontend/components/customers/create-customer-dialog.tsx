@@ -97,7 +97,7 @@ export function CreateCustomerDialog({
         showToast({
           variant: "success",
           title: `${customer.name} created and invited`,
-          description: `Invitation sent to ${invite.email}. Next, issue ordering links for their teams.`,
+          description: `Invitation sent to ${invite.email}.`,
         });
       } catch (err) {
         showToast({
@@ -123,10 +123,10 @@ export function CreateCustomerDialog({
       <span onClick={() => setOpen(true)}>{trigger}</span>
       {open && (
         <DialogContent
-          title={business ? "New business" : "New customer"}
+          title={business ? "Invite a business" : "New customer"}
           description={
             business
-              ? "Creates the account and emails them an invitation to the B2B portal. They set their own password from it."
+              ? "We email them a link to set a password. They can then order and track shipments online."
               : "Adds a customer record. Consent is recorded as staff-entered."
           }
         >
@@ -197,7 +197,7 @@ export function CreateCustomerDialog({
                 </Button>
               </DialogClose>
               <Button type="submit" size="sm" isLoading={isSubmitting}>
-                {business ? "Create and send invitation" : "Create customer"}
+                {business ? "Send invitation" : "Create customer"}
               </Button>
             </div>
           </form>

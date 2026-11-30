@@ -405,7 +405,10 @@ export class PickupRequestsService {
     // but NOT redeemed — the redemption is claimed when the money is actually taken, so an
     // abandoned booking does not burn a limited code.
     const coupon = dto.couponCode
-      ? await this.coupons.validate(dto.couponCode)
+      ? await this.coupons.validate(dto.couponCode, {
+          customerId,
+          amount: estimatedPrice,
+        })
       : null;
     // Frozen at booking: the code can be retired or re-priced before the parcel is collected,
     // and this is the figure the customer was shown. Never more than the price itself.
@@ -2402,7 +2405,10 @@ export class PickupRequestsService {
     // accept cannot burn two (the atomic claim above has already returned by now).
     if (pickupRequest.couponId && pickupRequest.discountAmount) {
       try {
-        await this.coupons.redeem(pickupRequest.coupon!.code);
+        await this.coupons.redeem(pickupRequest.coupon!.code, {
+          customerId: pickupRequest.customerId,
+          excludePickupId: pickupRequest.id,
+        });
       } catch (error) {
         // The parcel is already in the partner's hands and the money is taken — a code that
         // expired in between must not strand the order. The discount the customer was promised

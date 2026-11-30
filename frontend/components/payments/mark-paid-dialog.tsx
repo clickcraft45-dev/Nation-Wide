@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import type { CouponDto, OrderDto, OrderPaymentSplitDto, PaymentMethodCode } from "@nationwide/shared-types";
 import { isCouponUsable } from "@nationwide/shared-types";
 import { apiClient } from "@/lib/api-client";
@@ -32,6 +32,8 @@ export interface MarkPaidDetails {
   note?: string;
   /** A discount code to apply. The server re-checks it — this is only what was typed. */
   couponCode?: string;
+  /** A photo of the proof of payment. Uploaded after the payment is recorded. */
+  proofFile?: File;
 }
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -63,6 +65,8 @@ export function MarkPaidDialog({
   const [payerName, setPayerName] = useState(order.customerName ?? "");
   const [note, setNote] = useState("");
   const [couponCode, setCouponCode] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const proofInput = useRef<HTMLInputElement>(null);
   // The live codes, fetched once the dialog is actually opened. Only ever used to preview what a
   // code takes off — the server validates and redeems it when the payment is recorded, so a
   // stale list here cannot apply a discount that is no longer real.
@@ -260,6 +264,45 @@ export function MarkPaidDialog({
                 onChange={(e) => setNote(e.target.value)}
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="payment-proof">Photo (optional)</Label>
+              {/* A screenshot of the UPI payment or a photo of the slip. Uploaded once the payment
+                  is recorded, so a failed upload never undoes it. */}
+              <input
+                ref={proofInput}
+                id="payment-proof"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                className="hidden"
+                onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+              />
+              {proofFile ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+                  <span className="truncate text-foreground">{proofFile.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProofFile(null);
+                      // Without this the same file cannot be picked again.
+                      if (proofInput.current) proofInput.current.value = "";
+                    }}
+                    className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Remove the photo"
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => proofInput.current?.click()}
+                  className="inline-flex min-h-10 w-full items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Paperclip className="h-4 w-4" aria-hidden />
+                  Add a photo of the payment
+                </button>
+              )}
+            </div>
             <div className="flex justify-end gap-2">
               <DialogClose asChild>
                 <Button type="button" variant="secondary" size="sm">
@@ -289,6 +332,7 @@ export function MarkPaidDialog({
                     payerName: payerName.trim() || undefined,
                     note: note.trim() || undefined,
                     couponCode: usableCoupon ? usableCoupon.code : undefined,
+                    proofFile: proofFile ?? undefined,
                   });
                   setOpen(false);
                 }}

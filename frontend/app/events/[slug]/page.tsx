@@ -6,6 +6,10 @@ import { MarketingFooter } from "@/components/marketing/footer";
 import { BackLink } from "@/components/ui/back-link";
 import { fetchAnnouncement, formatAnnouncementDates, paragraphs } from "@/lib/announcements";
 
+// Rendered per request: the Worker has no incremental cache, so a build-time render would freeze
+// whatever the API returned (often nothing) at deploy time.
+export const dynamic = "force-dynamic";
+
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

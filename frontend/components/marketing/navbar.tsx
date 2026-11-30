@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils/cn";
 import { SiteBannerStrip, useSiteBanner } from "@/components/marketing/site-banner";
+import { TickerStrip, TICKER_HEIGHT, useTickerLines } from "@/components/marketing/ticker";
 import { ContactTab } from "@/components/marketing/contact-tab";
 
 // Seven, not nine: "Home" is the logo, and "How it works" is a section of the homepage that the
@@ -50,6 +51,7 @@ export function MarketingNavbar({ showContactTab = false }: { showContactTab?: b
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { banner, dismiss } = useSiteBanner();
+  const tickerLines = useTickerLines();
   const menuButton = useRef<HTMLButtonElement>(null);
   const firstMenuLink = useRef<HTMLAnchorElement>(null);
 
@@ -173,6 +175,9 @@ export function MarketingNavbar({ showContactTab = false }: { showContactTab?: b
           </button>
         </div>
 
+        {/* Rolling text sits directly under the bar, so it is pinned with it on every page. */}
+        <TickerStrip lines={tickerLines} />
+
         <AnimatePresence>
           {mobileOpen && (
             <motion.div
@@ -245,6 +250,10 @@ export function MarketingNavbar({ showContactTab = false }: { showContactTab?: b
       {!isHome && <div aria-hidden className="h-16 shrink-0" />}
       {/* The banner row, which sits inside the pinned bar, needs its own room on every page. */}
       {banner && <div aria-hidden className="h-11 shrink-0" />}
+      {/* ...and the rolling text row does too. */}
+      {tickerLines.length > 0 && (
+        <div aria-hidden className="shrink-0" style={{ height: TICKER_HEIGHT }} />
+      )}
     </>
   );
 }

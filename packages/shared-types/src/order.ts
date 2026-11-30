@@ -51,6 +51,9 @@ export interface OrderDto {
   /** Who handed the money over, and anything worth recording about how it was paid. */
   paymentPayerName: string | null;
   paymentNote: string | null;
+  /** Whether a photo of the proof of payment is attached, and its file name. */
+  hasPaymentProof: boolean;
+  paymentProofName: string | null;
   /** Money sent back. Recorded rather than inferred: partial refunds are normal. */
   refundedAmount: number | null;
   refundedAt: string | null; // ISO 8601
@@ -67,6 +70,8 @@ export interface OrderDto {
    */
   dueAmount: number | null;
   dueApprovedByAdminName: string | null;
+  /** The day the due is to be settled by (ISO 8601), once an admin has taken one. */
+  dueDate: string | null;
 
   /**
    * When the parcel itself came back, for an order that was called off. Independent of the
@@ -135,6 +140,13 @@ export interface UpdateOrderPaymentDto {
   /** How much went back, on REFUNDED. */
   refundedAmount?: number;
   refundNote?: string;
+}
+
+/** Records what is still owed on an order and by when. Either part may be sent alone. */
+export interface SetOrderDueDto {
+  dueAmount?: number;
+  /** A calendar day, YYYY-MM-DD, or null to clear it. */
+  dueDate?: string | null;
 }
 
 /** What cancelling now would cost, so the customer sees it before confirming. */

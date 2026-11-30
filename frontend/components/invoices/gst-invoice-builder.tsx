@@ -14,6 +14,7 @@ import { downloadBlob } from "@/lib/utils/download-blob";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
+import { DateField } from "@/components/ui/date-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
 import { CustomerPicker } from "@/components/customers/customer-picker";
@@ -65,7 +66,8 @@ function Field({
   );
 }
 
-type BillMode = "account" | "typed";
+// "consignor" bills the sender typed below, so no customer has to exist or be picked.
+type BillMode = "consignor" | "account" | "typed";
 
 /**
  * A numbered GST tax invoice built by hand, laid out like the customs invoice: who it is billed
@@ -83,16 +85,19 @@ export function GstInvoiceBuilder({
   const [isIssuing, setIsIssuing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const [billMode, setBillMode] = useState<BillMode>("account");
+  const [billMode, setBillMode] = useState<BillMode>("consignor");
   const [customerId, setCustomerId] = useState("");
   const [billName, setBillName] = useState("");
+  const [billLegalName, setBillLegalName] = useState("");
   const [billPhone, setBillPhone] = useState("");
   const [billAddress, setBillAddress] = useState("");
   const [billGstin, setBillGstin] = useState("");
 
   const [consignorName, setConsignorName] = useState("");
+  const [consignorLegalName, setConsignorLegalName] = useState("");
   const [consignorAddress, setConsignorAddress] = useState("");
   const [consignorPhone, setConsignorPhone] = useState("");
+  const [consignorEmail, setConsignorEmail] = useState("");
   const [consignorIdLabel, setConsignorIdLabel] = useState("AADHAAR NO.");
   const [consignorIdNumber, setConsignorIdNumber] = useState("");
 
@@ -100,6 +105,9 @@ export function GstInvoiceBuilder({
   const [consigneeAddress, setConsigneeAddress] = useState("");
   const [consigneeCountry, setConsigneeCountry] = useState("");
   const [consigneePhone, setConsigneePhone] = useState("");
+  const [consigneeEmail, setConsigneeEmail] = useState("");
+  // Blank prints today's date; a past date is for an invoice raised after the fact.
+  const [invoiceDate, setInvoiceDate] = useState("");
 
   const [countryOfOrigin, setCountryOfOrigin] = useState("INDIA");
   const [awbNumber, setAwbNumber] = useState("");
@@ -125,6 +133,7 @@ export function GstInvoiceBuilder({
       setConsignorAddress(customer.address ?? "");
     } else {
       setConsignorName(billName);
+      setConsignorLegalName(billLegalName);
       setConsignorPhone(billPhone);
       setConsignorAddress(billAddress);
     }
@@ -132,10 +141,7 @@ export function GstInvoiceBuilder({
 
   function validate(): string | null {
     if (billMode === "account" && !customerId) return "Pick the customer the invoice is billed to.";
-    if (billMode === "typed") {
-      if (billName.trim().length < 2) return "Enter who the invoice is billed to.";
-      if (billPhone.trim().length < 6) return "Enter the billed-to phone number.";
-    }
+    if (billMode === "typed" && billName.trim().length < 2) return "Enter who the invoice is billed to.";
     if (consignorName.trim().length < 2) return "Enter the consignor's name.";
     if (consigneeName.trim().length < 2) return "Enter the consignee's name.";
     if (consigneeCountry.trim().length < 2) return "Enter the consignee's country.";
@@ -146,6 +152,8 @@ export function GstInvoiceBuilder({
   function reset() {
     setCustomerId("");
     setBillName("");
+    setBillLegalName("");
+    setConsignorLegalName("");
     setBillPhone("");
     setBillAddress("");
     setBillGstin("");
@@ -153,6 +161,9 @@ export function GstInvoiceBuilder({
     setConsignorAddress("");
     setConsignorPhone("");
     setConsignorIdNumber("");
+    setConsignorEmail("");
+    setConsigneeEmail("");
+    setInvoiceDate("");
     setConsigneeName("");
     setConsigneeAddress("");
     setConsigneeCountry("");
@@ -174,8 +185,10 @@ export function GstInvoiceBuilder({
     const shipment: CustomInvoiceShipmentDto = {
       consignor: {
         name: consignorName.trim(),
+        legalName: consignorLegalName.trim() || null,
         address: consignorAddress.trim() || null,
         phone: consignorPhone.trim() || null,
+        email: consignorEmail.trim() || null,
         idLabel: consignorIdLabel.trim() || null,
         idNumber: consignorIdNumber.trim() || null,
       },
@@ -184,6 +197,7 @@ export function GstInvoiceBuilder({
         address: consigneeAddress.trim() || null,
         country: consigneeCountry.trim(),
         phone: consigneePhone.trim() || null,
+        email: consigneeEmail.trim() || null,
       },
       countryOfOrigin: countryOfOrigin.trim() || null,
       awbNumber: awbNumber.trim() || null,
@@ -192,11 +206,14 @@ export function GstInvoiceBuilder({
       terms: terms.trim() || null,
       chargeableWeightKg: chargeableWeight.trim() ? num(chargeableWeight) : null,
     };
+    // Billing the consignor sends no bill-to: the server bills the consignor, and the only thing
+    // worth carrying across is the buyer's GSTIN when one was typed.
     const billTo: CustomInvoiceBillToDto | undefined =
       billMode === "typed"
         ? {
             name: billName.trim(),
-            phone: billPhone.trim(),
+            legalName: billLegalName.trim() || null,
+            phone: billPhone.trim() || undefined,
             address: billAddress.trim() || null,
             gstin: billGstin.trim().toUpperCase() || null,
           }
@@ -213,6 +230,7 @@ export function GstInvoiceBuilder({
         description: description.trim() || undefined,
         boxes: filledBoxes.length ? filledBoxes : undefined,
         placeOfSupplyState: placeOfSupply.trim() || undefined,
+        invoiceDate: invoiceDate || undefined,
       });
       showToast({ variant: "success", title: `Issued ${invoice.invoiceNumber}` });
       reset();
@@ -254,19 +272,31 @@ export function GstInvoiceBuilder({
             <SegmentedControl<BillMode>
               ariaLabel="Billed to"
               options={[
+                { value: "consignor", label: "Same as consignor" },
                 { value: "account", label: "Customer account" },
-                { value: "typed", label: "Type details" },
+                { value: "typed", label: "Someone else" },
               ]}
               value={billMode}
               onChange={setBillMode}
             />
           </div>
-          {billMode === "account" ? (
+          {billMode === "consignor" ? (
+            <p className="text-xs text-muted-foreground">
+              The invoice is billed to the consignor you enter below. No customer account is needed.
+            </p>
+          ) : billMode === "account" ? (
             <CustomerPicker id="gb-customer" customers={customers} value={customerId} onChange={setCustomerId} />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="gb-bill-name" label="Name" value={billName} onChange={setBillName} />
-              <Field id="gb-bill-phone" label="Phone" inputMode="tel" value={billPhone} onChange={setBillPhone} placeholder="+91" />
+              <Field
+                id="gb-bill-legal"
+                label="Legal name (optional)"
+                value={billLegalName}
+                onChange={setBillLegalName}
+                placeholder="As registered; printed on the invoice"
+              />
+              <Field id="gb-bill-phone" label="Phone (optional)" inputMode="tel" value={billPhone} onChange={setBillPhone} placeholder="+91" />
               <Field id="gb-bill-addr" label="Address (optional)" value={billAddress} onChange={setBillAddress} />
               <Field
                 id="gb-bill-gstin"
@@ -287,12 +317,21 @@ export function GstInvoiceBuilder({
               variant="ghost"
               size="sm"
               onClick={consignorFromBillTo}
-              disabled={billMode === "account" ? !customer : !billName.trim()}
+              disabled={billMode === "consignor" || (billMode === "account" ? !customer : !billName.trim())}
             >
-              Same as billed to
+              Copy from billed to
             </Button>
           </legend>
-          <Field id="gb-cr-name" label="Name" value={consignorName} onChange={setConsignorName} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field id="gb-cr-name" label="Name" value={consignorName} onChange={setConsignorName} />
+            <Field
+              id="gb-cr-legal"
+              label="Legal name (optional)"
+              value={consignorLegalName}
+              onChange={setConsignorLegalName}
+              placeholder="As registered"
+            />
+          </div>
           <div className="space-y-1">
             <Label htmlFor="gb-cr-addr">Address (one line per row)</Label>
             <textarea
@@ -303,8 +342,20 @@ export function GstInvoiceBuilder({
               onChange={(e) => setConsignorAddress(e.target.value)}
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field id="gb-cr-ph" label="Phone" inputMode="tel" value={consignorPhone} onChange={setConsignorPhone} placeholder="+91" />
+            <Field id="gb-cr-em" label="Email (optional)" value={consignorEmail} onChange={setConsignorEmail} />
+          </div>
+          {billMode === "consignor" && (
+            <Field
+              id="gb-bill-gstin2"
+              label="Buyer GSTIN (optional)"
+              value={billGstin}
+              onChange={setBillGstin}
+              placeholder="Blank for an unregistered buyer"
+            />
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field id="gb-cr-idl" label="ID type" value={consignorIdLabel} onChange={setConsignorIdLabel} />
             <Field id="gb-cr-id" label="ID number" value={consignorIdNumber} onChange={setConsignorIdNumber} />
           </div>
@@ -326,6 +377,7 @@ export function GstInvoiceBuilder({
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id="gb-ce-country" label="Country" value={consigneeCountry} onChange={setConsigneeCountry} />
             <Field id="gb-ce-ph" label="Phone" inputMode="tel" value={consigneePhone} onChange={setConsigneePhone} />
+            <Field id="gb-ce-em" label="Email (optional)" value={consigneeEmail} onChange={setConsigneeEmail} />
           </div>
         </fieldset>
 
@@ -366,6 +418,10 @@ export function GstInvoiceBuilder({
               onChange={setAmount}
               placeholder="0.00"
             />
+            <div className="space-y-1">
+              <Label htmlFor="gb-date">Invoice date (optional)</Label>
+              <DateField id="gb-date" title="Invoice date" max={new Date().toISOString().slice(0, 10)} value={invoiceDate} onChange={setInvoiceDate} clearable />
+            </div>
             <Field
               id="gb-pos"
               label="Place of supply (optional)"

@@ -47,8 +47,8 @@ export interface InvoiceExtras {
   customLines?: CustomInvoiceLineDto[];
   /**
    * What was sent, box by box: each box's weight and size, and the goods in it with their
-   * declared value. Printed as its own "Shipment contents" table under the billed lines. The
-   * declared value is what the goods are worth, not what is being charged, and the PDF says so.
+   * declared value. Only the box count and weights are printed on the tax invoice; the item list
+   * is left off it (it belongs on the customs invoice).
    */
   boxes?: CustomsInvoiceBoxDto[];
   /** An amount the pickup partner added to the price at the door, and why. Already in the totals. */
@@ -464,7 +464,6 @@ export async function renderTaxInvoice(
   const contentBoxes = (extras.boxes ?? [])
     .map((box, i) => ({ ...box, n: i + 1 }))
     .filter((box) => box.items.length > 0 || box.weightKg > 0);
-  const contentsHaveItems = contentBoxes.some((box) => box.items.length > 0);
   const summary = contentsSummary(contentBoxes);
   const consignee = extras.consignee ?? null;
   const consignor = extras.consignor ?? null;
@@ -489,6 +488,9 @@ export async function renderTaxInvoice(
           consignee.phone
             ? h(Text, { key: 'p', style: s.muted }, `Tel: ${consignee.phone}`)
             : null,
+          consignee.email
+            ? h(Text, { key: 'em', style: s.muted }, consignee.email)
+            : null,
         ])
       : null;
   // The shipment strip: shown whenever there is a consignee or boxes to count.
@@ -496,22 +498,6 @@ export async function renderTaxInvoice(
     Boolean(consignee) || Boolean(consignor) || contentBoxes.length > 0;
   const kg = (n: number) =>
     `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
-  const contentsW = {
-    sl: { width: '6%' },
-    desc: { flex: 1 },
-    qty: { width: '10%' },
-    rate: { width: '15%' },
-    val: { width: '17%' },
-  } as const;
-  const contentsTotal = contentBoxes.reduce(
-    (sum, box) =>
-      sum +
-      box.items.reduce(
-        (s2, item) => s2 + (item.quantity || 0) * (item.rate || 0),
-        0,
-      ),
-    0,
-  );
 
   const consolidatedLines = extras.lines ?? [];
   const scheduleLines = extras.customLines ?? [];
@@ -712,6 +698,13 @@ export async function renderTaxInvoice(
                 'Consignor (ship from)',
               ),
               h(Text, { key: 'n', style: s.partyName }, consignor.name),
+              consignor.legalName
+                ? h(
+                    Text,
+                    { key: 'ln', style: s.muted },
+                    `Legal name: ${consignor.legalName}`,
+                  )
+                : null,
               ...consignor.addressLines.map((line, i) =>
                 h(Text, { key: `a${i}`, style: s.muted }, line),
               ),
@@ -721,6 +714,9 @@ export async function renderTaxInvoice(
                     { key: 'p', style: s.muted },
                     `Tel: ${consignor.phone}`,
                   )
+                : null,
+              consignor.email
+                ? h(Text, { key: 'em', style: s.muted }, consignor.email)
                 : null,
               consignor.idLine
                 ? h(Text, { key: 'id', style: s.muted }, consignor.idLine)
@@ -757,7 +753,6 @@ export async function renderTaxInvoice(
                   )
                 : null,
               contentBoxes.length ? meta('Boxes', String(summary.boxes)) : null,
-              contentsHaveItems ? meta('Items', String(summary.items)) : null,
               summary.actualWeightKg > 0
                 ? meta('Actual weight', kg(summary.actualWeightKg))
                 : null,
@@ -925,128 +920,6 @@ export async function renderTaxInvoice(
               Text,
               { key: 'note', style: [s.small, { marginTop: 4 }] },
               'Schedule amounts include GST. The taxable value and tax shown above are derived from this total.',
-            ),
-          ])
-        : null,
-
-      // --- Shipment contents: each box and the goods in it ---
-      contentBoxes.length > 0
-        ? h(View, { key: 'contents', style: { marginTop: 18 } }, [
-            h(
-              Text,
-              { key: 'h', style: s.sectionTitle },
-              `Shipment contents (${contentBoxes.length} ${contentBoxes.length === 1 ? 'box' : 'boxes'}${
-                contentsHaveItems
-                  ? `, ${summary.items} ${summary.items === 1 ? 'item' : 'items'}`
-                  : ''
-              })`,
-            ),
-            h(View, { key: 'head', style: s.headRow }, [
-              h(Text, { key: 'n', style: [s.sth, contentsW.sl] }, '#'),
-              h(
-                Text,
-                { key: 'd', style: [s.sth, contentsW.desc] },
-                'Description of goods',
-              ),
-              h(
-                Text,
-                { key: 'q', style: [s.sth, s.right, contentsW.qty] },
-                'Qty',
-              ),
-              h(
-                Text,
-                { key: 'r', style: [s.sth, s.right, contentsW.rate] },
-                'Rate',
-              ),
-              h(
-                Text,
-                { key: 'v', style: [s.sth, s.right, contentsW.val] },
-                'Value',
-              ),
-            ]),
-            ...contentBoxes.flatMap((box) => [
-              h(
-                View,
-                {
-                  key: `box-${box.n}`,
-                  style: [s.bodyRow, { backgroundColor: PAPER }],
-                  wrap: false,
-                },
-                [
-                  h(
-                    Text,
-                    { key: 't', style: [s.std, s.strong, { flex: 1 }] },
-                    [
-                      `Box ${box.n}`,
-                      box.weightKg > 0 ? `${box.weightKg} kg` : null,
-                      box.dimensions ? `${box.dimensions} cm` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · '),
-                  ),
-                ],
-              ),
-              ...box.items.map((item, i) =>
-                h(
-                  View,
-                  {
-                    key: `box-${box.n}-item-${i}`,
-                    style: s.bodyRow,
-                    wrap: false,
-                  },
-                  [
-                    h(
-                      Text,
-                      { key: 'n', style: [s.std, contentsW.sl, s.muted] },
-                      String(i + 1),
-                    ),
-                    h(
-                      Text,
-                      { key: 'd', style: [s.std, contentsW.desc] },
-                      item.description,
-                    ),
-                    h(
-                      Text,
-                      { key: 'q', style: [s.std, s.right, contentsW.qty] },
-                      String(item.quantity),
-                    ),
-                    h(
-                      Text,
-                      { key: 'r', style: [s.std, s.right, contentsW.rate] },
-                      item.rate ? money(item.rate) : '—',
-                    ),
-                    h(
-                      Text,
-                      { key: 'v', style: [s.std, s.right, contentsW.val] },
-                      item.rate ? money(item.quantity * item.rate) : '—',
-                    ),
-                  ],
-                ),
-              ),
-            ]),
-            contentsHaveItems && contentsTotal > 0
-              ? h(View, { key: 'total', style: s.bodyRow, wrap: false }, [
-                  h(
-                    Text,
-                    { key: 'l', style: [s.std, s.strong, { flex: 1 }] },
-                    'Declared value of goods',
-                  ),
-                  h(
-                    Text,
-                    {
-                      key: 'v',
-                      style: [s.std, s.strong, s.right, contentsW.val],
-                    },
-                    money(contentsTotal),
-                  ),
-                ])
-              : null,
-            // Said out loud: a customer adding up the goods and comparing it with the total
-            // below would otherwise think the bill is wrong.
-            h(
-              Text,
-              { key: 'note', style: [s.small, { marginTop: 4 }] },
-              'Declared value of the goods carried, for reference. It is not part of the amount billed.',
             ),
           ])
         : null,

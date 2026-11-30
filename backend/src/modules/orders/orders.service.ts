@@ -355,6 +355,62 @@ export class OrdersService {
     return this.findOne(id);
   }
 
+  /**
+   * Records what an unpaid order still owes and the day it is to be settled by. Separate from
+   * updatePayment on purpose: that call rewrites the whole payment, and moving a part-paid order
+   * back to PENDING through it would wipe the money already taken.
+   */
+  async setDue(
+    id: string,
+    dto: { dueAmount?: number; dueDate?: string | null },
+    actorId: string,
+  ): Promise<OrderWithShipments> {
+    const before = await this.findOne(id);
+    if (
+      before.paymentStatus === 'PAID' ||
+      before.paymentStatus === 'REFUNDED'
+    ) {
+      throw new BadRequestException('This order is already settled');
+    }
+    if (before.status === 'CANCELLED') {
+      throw new BadRequestException('A cancelled order owes nothing');
+    }
+    const dueDate =
+      dto.dueDate === undefined
+        ? undefined
+        : dto.dueDate === null
+          ? null
+          : new Date(`${dto.dueDate.slice(0, 10)}T00:00:00.000Z`);
+    await this.prisma.order.update({
+      where: { id },
+      data: {
+        dueAmount:
+          dto.dueAmount === undefined ? undefined : round2(dto.dueAmount),
+        dueDate,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'ORDER_DUE_UPDATED',
+        entity: 'Order',
+        entityId: id,
+        before: {
+          dueAmount: before.dueAmount ?? null,
+          dueDate: before.dueDate ? before.dueDate.toISOString() : null,
+        },
+        after: {
+          dueAmount: dto.dueAmount ?? before.dueAmount ?? null,
+          dueDate:
+            dto.dueDate === undefined
+              ? (before.dueDate?.toISOString() ?? null)
+              : dto.dueDate,
+        },
+      },
+    });
+    return this.findOne(id);
+  }
+
   async updatePayment(
     id: string,
     dto: UpdateOrderPaymentDto,
@@ -402,7 +458,9 @@ export class OrdersService {
 
     const coupon =
       dto.paymentStatus === 'PAID' && dto.couponCode
-        ? await this.coupons.redeem(dto.couponCode)
+        ? await this.coupons.redeem(dto.couponCode, {
+            customerId: before.customerId,
+          })
         : null;
 
     await this.prisma.order.update({
@@ -447,6 +505,7 @@ export class OrdersService {
             : null,
         // Recording a payment settles whatever was outstanding.
         dueAmount: dto.paymentStatus === 'PAID' ? null : undefined,
+        dueDate: dto.paymentStatus === 'PAID' ? null : undefined,
       },
     });
 
@@ -723,6 +782,7 @@ export class OrdersService {
           : {}),
         // Nothing is owed on an order that has been called off.
         dueAmount: null,
+        dueDate: null,
       },
     });
 

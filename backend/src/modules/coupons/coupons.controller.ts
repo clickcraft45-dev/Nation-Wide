@@ -1,4 +1,6 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import type { JwtPayload } from '../auth/types/jwt-payload.type';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsNumber, IsString, Max, MaxLength, Min } from 'class-validator';
@@ -35,7 +37,10 @@ export class CouponsController {
 
   @Throttle(CHECK_THROTTLE)
   @Get('check')
-  check(@Query() query: CheckCouponQueryDto): Promise<CouponCheckDto> {
-    return this.coupons.check(query.code, query.amount);
+  check(
+    @Query() query: CheckCouponQueryDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<CouponCheckDto> {
+    return this.coupons.check(query.code, query.amount, user.sub);
   }
 }

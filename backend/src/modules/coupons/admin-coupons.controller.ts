@@ -13,6 +13,7 @@ import {
   IsBoolean,
   IsDateString,
   IsInt,
+  IsUUID,
   IsOptional,
   IsPositive,
   IsString,
@@ -53,6 +54,30 @@ class CreateCouponDto {
   @IsInt()
   @IsPositive()
   maxRedemptions?: number;
+
+  /** Only this customer can use the code. */
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
+
+  /** Each customer may use it once. */
+  @IsOptional()
+  @IsBoolean()
+  oncePerCustomer?: boolean;
+
+  @IsOptional()
+  @IsDateString()
+  startsAt?: string;
+
+  @IsOptional()
+  @IsPositive()
+  @Max(10_000_000)
+  minOrderAmount?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }
 
 class SetCouponActiveDto {

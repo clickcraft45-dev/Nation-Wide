@@ -13,7 +13,9 @@ import type {
 } from '@nationwide/shared-types';
 import { PrismaService } from '../../database/prisma.service';
 
-function toCouponDto(coupon: Coupon): CouponDto {
+function toCouponDto(
+  coupon: Coupon & { customer?: { name: string } | null },
+): CouponDto {
   return {
     id: coupon.id,
     code: coupon.code,
@@ -22,8 +24,23 @@ function toCouponDto(coupon: Coupon): CouponDto {
     expiresAt: coupon.expiresAt ? coupon.expiresAt.toISOString() : null,
     maxRedemptions: coupon.maxRedemptions,
     timesUsed: coupon.timesUsed,
+    customerId: coupon.customerId,
+    customerName: coupon.customer?.name ?? null,
+    oncePerCustomer: coupon.oncePerCustomer,
+    startsAt: coupon.startsAt ? coupon.startsAt.toISOString() : null,
+    minOrderAmount: coupon.minOrderAmount,
+    note: coupon.note,
     createdAt: coupon.createdAt.toISOString(),
   };
+}
+
+/** Who is using the code, and on what, for the checks that depend on it. */
+export interface CouponContext {
+  customerId?: string;
+  /** The price the code would come off; 0 or missing when it is not known yet. */
+  amount?: number;
+  /** A pickup that already holds the code and must not count against the customer's own use. */
+  excludePickupId?: string;
 }
 
 /**
@@ -40,6 +57,7 @@ export class CouponsService {
     const coupons = await this.prisma.coupon.findMany({
       where: { deletedAt: null },
       orderBy: { createdAt: 'desc' },
+      include: { customer: { select: { name: true } } },
     });
     return coupons.map(toCouponDto);
   }
@@ -50,10 +68,29 @@ export class CouponsService {
       discountAmount: number;
       expiresAt?: string;
       maxRedemptions?: number;
+      customerId?: string;
+      oncePerCustomer?: boolean;
+      startsAt?: string;
+      minOrderAmount?: number;
+      note?: string;
     },
     adminId: string,
   ): Promise<CouponDto> {
     const code = normalizeCode(input.code);
+    if (input.customerId) {
+      const customer = await this.prisma.customer.findUnique({
+        where: { id: input.customerId },
+        select: { id: true },
+      });
+      if (!customer) throw new NotFoundException('That customer was not found');
+    }
+    if (
+      input.startsAt &&
+      input.expiresAt &&
+      new Date(input.startsAt) >= new Date(input.expiresAt)
+    ) {
+      throw new BadRequestException('The start date must be before the expiry');
+    }
     try {
       const coupon = await this.prisma.coupon.create({
         data: {
@@ -61,8 +98,14 @@ export class CouponsService {
           discountAmount: input.discountAmount,
           expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
           maxRedemptions: input.maxRedemptions ?? null,
+          customerId: input.customerId ?? null,
+          oncePerCustomer: input.oncePerCustomer ?? false,
+          startsAt: input.startsAt ? new Date(input.startsAt) : null,
+          minOrderAmount: input.minOrderAmount ?? null,
+          note: input.note?.trim() || null,
           createdByAdminId: adminId,
         },
+        include: { customer: { select: { name: true } } },
       });
       return toCouponDto(coupon);
     } catch (error) {
@@ -85,7 +128,10 @@ export class CouponsService {
   }
 
   private async findLive(id: string): Promise<Coupon> {
-    const coupon = await this.prisma.coupon.findUnique({ where: { id } });
+    const coupon = await this.prisma.coupon.findUnique({
+      where: { id },
+      include: { customer: { select: { name: true } } },
+    });
     if (!coupon || coupon.deletedAt) {
       throw new NotFoundException('Coupon not found');
     }
@@ -194,8 +240,12 @@ export class CouponsService {
   }
 
   /** What a code takes off a price, for the customer to see before booking. Claims nothing. */
-  async check(code: string, amount: number): Promise<CouponCheckDto> {
-    const coupon = await this.validate(code);
+  async check(
+    code: string,
+    amount: number,
+    customerId?: string,
+  ): Promise<CouponCheckDto> {
+    const coupon = await this.validate(code, { customerId, amount });
     return {
       code: coupon.code,
       // 0 means "priced at pickup": the whole amount comes off once there is a price.
@@ -213,7 +263,7 @@ export class CouponsService {
    * holds, but what actually comes off an order is decided here, against the database, at the
    * moment the payment is recorded.
    */
-  async validate(code: string): Promise<Coupon> {
+  async validate(code: string, ctx: CouponContext = {}): Promise<Coupon> {
     const coupon = await this.prisma.coupon.findUnique({
       where: { code: normalizeCode(code) },
     });
@@ -236,7 +286,65 @@ export class CouponsService {
         `Coupon ${coupon.code} has been fully redeemed`,
       );
     }
+    if (coupon.startsAt && coupon.startsAt.getTime() > Date.now()) {
+      throw new BadRequestException(`Coupon ${coupon.code} is not live yet`);
+    }
+    // A code made for one customer says nothing more than "not valid" to anyone else, so the
+    // existence of someone's private code is not confirmed to a stranger.
+    if (
+      coupon.customerId &&
+      ctx.customerId &&
+      coupon.customerId !== ctx.customerId
+    ) {
+      throw new NotFoundException(`Unknown coupon code: ${code}`);
+    }
+    if (coupon.minOrderAmount && ctx.amount && ctx.amount > 0) {
+      if (ctx.amount < coupon.minOrderAmount) {
+        throw new BadRequestException(
+          `Coupon ${coupon.code} needs an order of at least ₹${coupon.minOrderAmount}`,
+        );
+      }
+    }
+    if (coupon.oncePerCustomer && ctx.customerId) {
+      const uses = await this.customerUses(
+        coupon.id,
+        ctx.customerId,
+        ctx.excludePickupId,
+      );
+      if (uses > 0) {
+        throw new BadRequestException(
+          `Coupon ${coupon.code} has already been used on your account`,
+        );
+      }
+    }
     return coupon;
+  }
+
+  /**
+   * How many times this customer has used the code: orders it discounted, plus pickups still
+   * holding it that have not become an order yet (and are not cancelled), so two bookings cannot
+   * both claim a once-only code before either is paid.
+   */
+  private async customerUses(
+    couponId: string,
+    customerId: string,
+    excludePickupId?: string,
+  ): Promise<number> {
+    const [orders, pickups] = await Promise.all([
+      this.prisma.order.count({
+        where: { couponId, customerId, status: { not: 'CANCELLED' } },
+      }),
+      this.prisma.pickupRequest.count({
+        where: {
+          couponId,
+          customerId,
+          orderId: null,
+          status: { notIn: ['CANCELLED', 'REJECTED'] },
+          ...(excludePickupId ? { id: { not: excludePickupId } } : {}),
+        },
+      }),
+    ]);
+    return orders + pickups;
   }
 
   /**
@@ -244,8 +352,8 @@ export class CouponsService {
    * clause rather than in a read-then-write, so two payments recorded at the same moment cannot
    * both take the last redemption of a limited code.
    */
-  async redeem(code: string): Promise<Coupon> {
-    const coupon = await this.validate(code);
+  async redeem(code: string, ctx: CouponContext = {}): Promise<Coupon> {
+    const coupon = await this.validate(code, ctx);
     const claim = await this.prisma.coupon.updateMany({
       where:
         coupon.maxRedemptions === null

@@ -252,9 +252,12 @@ export interface CancellationReceiptListDto {
 export interface CustomInvoiceShipmentDto {
   consignor?: {
     name: string;
+    /** The registered name, when it differs from the name used day to day. */
+    legalName?: string | null;
     /** One line per row. */
     address?: string | null;
     phone?: string | null;
+    email?: string | null;
     /** E.g. "AADHAAR NO." or "PAN NO.". */
     idLabel?: string | null;
     idNumber?: string | null;
@@ -264,6 +267,7 @@ export interface CustomInvoiceShipmentDto {
     address?: string | null;
     country: string;
     phone?: string | null;
+    email?: string | null;
   } | null;
   countryOfOrigin?: string | null;
   awbNumber?: string | null;
@@ -278,7 +282,10 @@ export interface CustomInvoiceShipmentDto {
 /** Who a builder invoice is billed to when there is no customer account for them. */
 export interface CustomInvoiceBillToDto {
   name: string;
-  phone: string;
+  /** The name as registered (on the GST certificate). Printed on the invoice in place of `name`. */
+  legalName?: string | null;
+  /** Optional: an invoice billed to the sender may have no number on file. */
+  phone?: string;
   address?: string | null;
   gstin?: string | null;
 }

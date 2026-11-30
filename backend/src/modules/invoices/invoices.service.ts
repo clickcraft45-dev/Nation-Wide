@@ -591,6 +591,8 @@ export class InvoicesService {
       lines?: CustomInvoiceLineDto[];
       boxes?: CustomsInvoiceBoxDto[];
       placeOfSupplyState?: string;
+      /** YYYY-MM-DD; today when omitted. */
+      invoiceDate?: string;
     },
     // Null when nobody on staff did this: a customer cancelling their own order is billed
     // the fee too, and a customer is not an AdminUser the invoice or audit row could name.
@@ -599,9 +601,15 @@ export class InvoicesService {
     const settings = await this.requireCompleteSettings();
     const boxes = cleanCustomBoxes(input.boxes);
 
-    const customer = await this.billedParty(input.customerId, input.billTo);
-    const billedWithoutAccount = customer.id === null;
     const shipment = cleanShipment(input.shipment);
+    // With no account and nothing typed under "billed to", the consignor is billed: the sender
+    // is who pays for a parcel in nearly every case, so the office types them once.
+    const customer = await this.billedParty(
+      input.customerId,
+      input.billTo,
+      shipment?.consignor ?? null,
+    );
+    const billedWithoutAccount = customer.id === null;
     const stored =
       shipment || billedWithoutAccount
         ? { ...(shipment ?? {}), billedWithoutAccount }
@@ -659,7 +667,7 @@ export class InvoicesService {
       isIntraStateSupply(settings.stateCode, placeOfSupplyCode),
     );
 
-    const invoiceDate = new Date();
+    const invoiceDate = this.resolveInvoiceDate(input.invoiceDate);
     const financialYear = indianFinancialYear(invoiceDate);
     const sequence = await nextSequenceNumber(
       this.prisma,
@@ -741,9 +749,28 @@ export class InvoicesService {
    * Who a custom invoice bills: the customer account named, or the details typed on the GST
    * invoice builder when there is no account for them (id null).
    */
+  /** The date typed on the builder, or now. Never in the future: that would back-date a tax document forwards. */
+  private resolveInvoiceDate(day: string | undefined): Date {
+    if (!day) return new Date();
+    const picked = new Date(`${day.slice(0, 10)}T05:30:00.000Z`);
+    if (Number.isNaN(picked.getTime())) {
+      throw new BadRequestException('The invoice date is not a valid date');
+    }
+    if (picked.getTime() > Date.now()) {
+      throw new BadRequestException('The invoice date cannot be in the future');
+    }
+    return picked;
+  }
+
   private async billedParty(
     customerId: string | undefined,
     billTo: CustomInvoiceBillToDto | undefined,
+    consignor: {
+      name: string;
+      legalName?: string | null;
+      phone?: string | null;
+      address?: string | null;
+    } | null = null,
   ): Promise<{
     id: string | null;
     name: string;
@@ -760,19 +787,25 @@ export class InvoicesService {
       }
       return customer;
     }
-    const name = billTo?.name?.trim();
-    const phone = billTo?.phone?.trim();
-    if (!name || !phone) {
+    const typedName = billTo?.name?.trim();
+    const baseName = typedName || consignor?.name?.trim();
+    if (!baseName) {
       throw new BadRequestException(
-        'Pick a customer, or enter the name and phone the invoice is billed to.',
+        'Pick a customer, or enter the consignor or the name the invoice is billed to.',
       );
     }
+    const typed = Boolean(typedName);
+    // The registered (legal) name is what a tax invoice should carry, so it wins over the name
+    // the office uses day to day when one is given.
+    const legalName = (
+      typed ? billTo?.legalName : consignor?.legalName
+    )?.trim();
     return {
       id: null,
-      name,
-      phone,
+      name: legalName || baseName,
+      phone: (typed ? billTo?.phone : consignor?.phone)?.trim() ?? '',
       gstin: billTo?.gstin?.trim().toUpperCase() || null,
-      address: billTo?.address?.trim() || null,
+      address: (typed ? billTo?.address : consignor?.address)?.trim() || null,
     };
   }
 

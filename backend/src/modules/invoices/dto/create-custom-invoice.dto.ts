@@ -110,8 +110,10 @@ class ConsignorInput {
   @MaxLength(120)
   name!: string;
 
+  @IsOptional() @IsString() @MaxLength(160) legalName?: string | null;
   @IsOptional() @IsString() @MaxLength(500) address?: string | null;
   @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) email?: string | null;
   @IsOptional() @IsString() @MaxLength(30) idLabel?: string | null;
   @IsOptional() @IsString() @MaxLength(40) idNumber?: string | null;
 }
@@ -131,6 +133,7 @@ class ConsigneeInput {
   country!: string;
 
   @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) email?: string | null;
 }
 
 /** The shipment a builder invoice is for. Mirrors CustomInvoiceShipmentDto. */
@@ -164,10 +167,12 @@ class BillToInput {
   @MaxLength(120)
   name!: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(6)
   @MaxLength(40)
-  phone!: string;
+  phone?: string;
+
+  @IsOptional() @IsString() @MaxLength(160) legalName?: string | null;
 
   @IsOptional() @IsString() @MaxLength(500) address?: string | null;
 
@@ -239,6 +244,14 @@ export class CreateCustomInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => CustomBoxInput)
   boxes?: CustomBoxInput[];
+
+  /**
+   * The date printed on the invoice, YYYY-MM-DD. Omit for today. Cannot be in the future, and
+   * the number still comes from the running series.
+   */
+  @IsOptional()
+  @IsDateString()
+  invoiceDate?: string;
 
   /**
    * Omit for an intra-state supply. Naming a state here is what makes the invoice charge IGST

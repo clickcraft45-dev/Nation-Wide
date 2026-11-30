@@ -393,10 +393,11 @@ export class AwbBookingService {
   private async trackingProviderFor(account: XpresionAccount) {
     const code = account.shippingProviderCode ?? account.code;
     // World First, Atlantic and United Express track live through their own Tracking API.
+    // ICL has its own adapter (its tracking login and answer wrapper differ).
     const adapterClass =
       account.dialect === 'XPRESION'
         ? xpresionAdapterClass(account.code)
-        : 'ManualShippingProviderAdapter';
+        : 'ICLShippingProviderAdapter';
     const existing = await this.prisma.shippingProvider.findUnique({
       where: { code },
     });

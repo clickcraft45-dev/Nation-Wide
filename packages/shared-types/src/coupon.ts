@@ -9,6 +9,16 @@ export interface CouponDto {
   /** Total redemptions allowed across all customers; null = unlimited. */
   maxRedemptions: number | null;
   timesUsed: number;
+  /** Only this customer may use it; null = anyone. */
+  customerId: string | null;
+  customerName: string | null;
+  /** Each customer may use it once. */
+  oncePerCustomer: boolean;
+  /** Not usable before this; null = from creation. */
+  startsAt: string | null; // ISO 8601
+  /** Smallest price it works on; null = no minimum. */
+  minOrderAmount: number | null;
+  note: string | null;
   createdAt: string; // ISO 8601
 }
 
@@ -17,11 +27,17 @@ export interface CreateCouponDto {
   discountAmount: number;
   expiresAt?: string;
   maxRedemptions?: number;
+  customerId?: string;
+  oncePerCustomer?: boolean;
+  startsAt?: string;
+  minOrderAmount?: number;
+  note?: string;
 }
 
 /** Whether a coupon can be applied right now, without asking the server to try it. */
 export function isCouponUsable(coupon: CouponDto, now: Date = new Date()): boolean {
   if (!coupon.isActive) return false;
+  if (coupon.startsAt && new Date(coupon.startsAt).getTime() > now.getTime()) return false;
   if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < now.getTime()) return false;
   if (coupon.maxRedemptions !== null && coupon.timesUsed >= coupon.maxRedemptions) return false;
   return true;

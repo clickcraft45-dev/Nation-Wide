@@ -132,6 +132,76 @@ describe('CouponsService', () => {
     );
   });
 
+  describe('settings', () => {
+    it('refuses a code that has not started yet', async () => {
+      prisma.coupon.findUnique.mockResolvedValue({
+        ...baseCoupon,
+        startsAt: new Date(Date.now() + 86_400_000),
+      });
+      await expect(service.validate('SAVE500')).rejects.toThrow(/not live yet/);
+    });
+
+    it('lets only the named customer use a private code, and tells others it does not exist', async () => {
+      prisma.coupon.findUnique.mockResolvedValue({
+        ...baseCoupon,
+        customerId: 'cust-1',
+      });
+      await expect(
+        service.validate('SAVE500', { customerId: 'cust-1' }),
+      ).resolves.toBeDefined();
+      await expect(
+        service.validate('SAVE500', { customerId: 'cust-2' }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('refuses a price under the minimum, but not one that is not known yet', async () => {
+      prisma.coupon.findUnique.mockResolvedValue({
+        ...baseCoupon,
+        minOrderAmount: 2000,
+      });
+      await expect(
+        service.validate('SAVE500', { amount: 1500 }),
+      ).rejects.toThrow(/at least/);
+      await expect(
+        service.validate('SAVE500', { amount: 2500 }),
+      ).resolves.toBeDefined();
+      await expect(
+        service.validate('SAVE500', { amount: 0 }),
+      ).resolves.toBeDefined();
+    });
+
+    it('lets each customer use a once-only code a single time', async () => {
+      prisma.coupon.findUnique.mockResolvedValue({
+        ...baseCoupon,
+        oncePerCustomer: true,
+      });
+      await expect(
+        service.validate('SAVE500', { customerId: 'cust-1' }),
+      ).resolves.toBeDefined();
+
+      prisma.order.count.mockResolvedValue(1);
+      await expect(
+        service.validate('SAVE500', { customerId: 'cust-1' }),
+      ).rejects.toThrow(/already been used on your account/);
+    });
+
+    it('does not count the pickup that is redeeming the code against the customer', async () => {
+      prisma.coupon.findUnique.mockResolvedValue({
+        ...baseCoupon,
+        oncePerCustomer: true,
+      });
+      await service.validate('SAVE500', {
+        customerId: 'cust-1',
+        excludePickupId: 'pickup-9',
+      });
+      expect(prisma.pickupRequest.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          id: { not: 'pickup-9' },
+        }) as object,
+      });
+    });
+  });
+
   it('deletes a code nobody used outright', async () => {
     await expect(service.remove('coupon-1')).resolves.toEqual({
       hidden: false,

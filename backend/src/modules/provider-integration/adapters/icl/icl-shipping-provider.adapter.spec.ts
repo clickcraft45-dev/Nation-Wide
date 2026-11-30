@@ -307,6 +307,37 @@ describe('ICLShippingProviderAdapter', () => {
     expect(result.events[result.events.length - 1].status).toBe('EXCEPTION');
   });
 
+  it('reports the network carrier waybill as the forwarding number', async () => {
+    mockRequestOnce(
+      'http',
+      200,
+      JSON.stringify({
+        Response: {
+          ErrorCode: '0',
+          ErrorDisc: 'Success',
+          Tracking: [
+            {
+              AWBNo: '21206253',
+              BookingDate: '03/03/2021',
+              Origin: 'BOMBAY',
+              Destination: 'DUBAI',
+              Status: 'In Transit',
+              DeliveryDate: '',
+              DeliveryTime: '',
+              VendorName: 'FEDEX',
+              VendorAWBNo1: ' 771234567890 ',
+            },
+          ],
+          Events: [],
+        },
+      }),
+    );
+    const adapter = new ICLShippingProviderAdapter(buildConfigService());
+    const result = await adapter.trackShipment('21206253');
+    expect(result.forwardingNumber).toBe('771234567890');
+    expect(result.forwardingCarrier).toBe('FEDEX');
+  });
+
   it('throws when ICL responds with a non-zero ErrorCode', async () => {
     mockRequestOnce(
       'http',

@@ -17,6 +17,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/events" },
 };
 
+// Rendered per request: the Worker has no incremental cache, so a build-time render would freeze
+// whatever the API returned (often nothing) at deploy time.
+export const dynamic = "force-dynamic";
+
 function EventRow({ event }: { event: AnnouncementDto }) {
   const dates = formatAnnouncementDates(event);
   return (

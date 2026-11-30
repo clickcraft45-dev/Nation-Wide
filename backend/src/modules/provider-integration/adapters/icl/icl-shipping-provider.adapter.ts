@@ -57,12 +57,13 @@ export class ICLShippingProviderAdapter implements ShippingProvider {
     }
 
     const parsed = JSON.parse(response.body) as ICLTrackingResponse;
-    const { events } = parseXpresionTracking(
+    // The whole answer, not just the scans: it also carries the network carrier's own waybill
+    // (the forwarding number), which World First, Atlantic and United Express already surface.
+    return parseXpresionTracking(
       parsed.Response ?? {},
       externalTrackingNumber,
       (message) => this.logger.warn(message),
       'ICL',
     );
-    return { events };
   }
 }

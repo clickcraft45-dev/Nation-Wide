@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import type { AnnouncementDto } from "@nationwide/shared-types";
 import { API_BASE_URL } from "@/lib/api-client";
 
+/** Height of the strip in px, so the navbar can reserve the same room in the page. */
+export const TICKER_HEIGHT = 36;
+
 /**
- * The rolling text strip on the homepage: every live "Rolling text" line an admin published under
- * Events and offers, joined and scrolled right to left. Fetched in the browser, like the site
- * banner, so the homepage stays static. Renders nothing until there is something to say.
+ * Every live "Rolling text" line an admin published under Events and offers. Fetched in the
+ * browser, like the site banner, so pages stay static.
  */
-export function MarketingTicker() {
+export function useTickerLines(): string[] {
   const [lines, setLines] = useState<string[]>([]);
 
   useEffect(() => {
@@ -24,7 +26,14 @@ export function MarketingTicker() {
       cancelled = true;
     };
   }, []);
+  return lines;
+}
 
+/**
+ * The rolling text strip, scrolled right to left. It lives inside the pinned navbar, so it stays
+ * attached to the bar on every page. Renders nothing until there is something to say.
+ */
+export function TickerStrip({ lines }: { lines: string[] }) {
   if (lines.length === 0) return null;
 
   // Repeat short content so one copy is always wider than the screen; the second copy (hidden
@@ -54,9 +63,9 @@ export function MarketingTicker() {
   return (
     <section
       aria-label="Announcements"
-      className="ticker relative overflow-hidden border-y border-white/10 bg-[#0b0b0c] text-white"
+      className="ticker relative overflow-hidden bg-[#0b0b0c] text-white"
     >
-      <div className="ticker-viewport flex h-11 items-center text-sm font-medium">
+      <div className="ticker-viewport flex items-center text-[13px] font-medium" style={{ height: TICKER_HEIGHT }}>
         {track(false)}
         {track(true)}
       </div>

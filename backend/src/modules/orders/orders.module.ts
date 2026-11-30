@@ -8,6 +8,7 @@ import { InvoicesModule } from '../invoices/invoices.module';
 import { ReceiptsModule } from '../receipts/receipts.module';
 import { RoutingModule } from '../routing/routing.module';
 import { CouponsModule } from '../coupons/coupons.module';
+import { OrderPaymentProofService } from './order-payment-proof.service';
 
 @Module({
   imports: [
@@ -25,7 +26,7 @@ import { CouponsModule } from '../coupons/coupons.module';
     CouponsModule,
   ],
   controllers: [OrdersController],
-  providers: [OrdersService],
-  exports: [OrdersService],
+  providers: [OrdersService, OrderPaymentProofService],
+  exports: [OrdersService, OrderPaymentProofService],
 })
 export class OrdersModule {}

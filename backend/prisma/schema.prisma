@@ -220,6 +220,8 @@ model Customer {
   photos               PickupPhoto[]
   onlinePayments       OnlinePayment[]
 
+  coupons Coupon[] @relation("CustomerCoupons")
+
   @@map("customers")
 }
 
@@ -246,6 +248,10 @@ model Order {
   /// "paid by the consignee's brother", "UPI ref 4412, short by 200, rest on Monday".
   paymentPayerName       String?        @map("payment_payer_name")
   paymentNote            String?        @map("payment_note")
+  /// A photo of the proof of payment (a UPI screenshot, a bank slip, the cash handed over). The S3
+  /// key only; it is opened through a short-lived link.
+  paymentProofKey        String?        @map("payment_proof_key")
+  paymentProofName       String?        @map("payment_proof_name")
   /// A refund is money going back out, so the amount is recorded rather than inferred from
   /// paidAmount — partial refunds are the normal case.
   refundedAmount         Float?         @map("refunded_amount")
@@ -276,8 +282,11 @@ model Order {
 
   /// Set when the parcel was taken on a "pay later" approval instead of money at the door: what
   /// the customer still owes, and the admin who approved letting it go unpaid.
-  dueAmount            Float?  @map("due_amount")
-  dueApprovedByAdminId String? @map("due_approved_by_admin_id")
+  dueAmount            Float?    @map("due_amount")
+  dueApprovedByAdminId String?   @map("due_approved_by_admin_id")
+  /// The day the customer has agreed to settle the due by. Set by an admin; the Payments page
+  /// flags the order as overdue once it has passed. Cleared when the order is paid or cancelled.
+  dueDate              DateTime? @map("due_date")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -527,25 +536,25 @@ model PickupRequest {
 
   // Pickup logistics — customer-entered, the "Pickup Request page" fields. No destination address
   // here; that's already on the Quote.
-  dropAtWarehouse    Boolean   @default(false) @map("drop_at_warehouse")
-  pickupContactName  String    @map("pickup_contact_name")
-  pickupContactPhone String    @map("pickup_contact_phone")
-  pickupContactAltPhone String? @map("pickup_contact_alt_phone")
-  pickupAddressLine1 String    @map("pickup_address_line1")
-  pickupAddressLine2 String?   @map("pickup_address_line2")
-  pickupCity         String    @map("pickup_city")
-  pickupState        String    @map("pickup_state")
-  pickupPostalCode   String    @map("pickup_postal_code")
+  dropAtWarehouse       Boolean   @default(false) @map("drop_at_warehouse")
+  pickupContactName     String    @map("pickup_contact_name")
+  pickupContactPhone    String    @map("pickup_contact_phone")
+  pickupContactAltPhone String?   @map("pickup_contact_alt_phone")
+  pickupAddressLine1    String    @map("pickup_address_line1")
+  pickupAddressLine2    String?   @map("pickup_address_line2")
+  pickupCity            String    @map("pickup_city")
+  pickupState           String    @map("pickup_state")
+  pickupPostalCode      String    @map("pickup_postal_code")
   /// Where the pin was dropped (or the searched place resolved to), so the partner navigates to
   /// the door rather than to the middle of a PIN code. Null for a typed-in address.
-  pickupLatitude     Float?    @map("pickup_latitude")
-  pickupLongitude    Float?    @map("pickup_longitude")
+  pickupLatitude        Float?    @map("pickup_latitude")
+  pickupLongitude       Float?    @map("pickup_longitude")
   /// A Google Maps link staff pasted when booking on the customer's behalf. The partner opens it
   /// directly when it could not be resolved to coordinates.
-  pickupMapsUrl      String?   @map("pickup_maps_url")
-  pickupDate         DateTime? @map("pickup_date") // null when dropAtWarehouse
-  pickupTimeSlot     String?   @map("pickup_time_slot") // null when dropAtWarehouse
-  pickupInstructions String?   @map("pickup_instructions")
+  pickupMapsUrl         String?   @map("pickup_maps_url")
+  pickupDate            DateTime? @map("pickup_date") // null when dropAtWarehouse
+  pickupTimeSlot        String?   @map("pickup_time_slot") // null when dropAtWarehouse
+  pickupInstructions    String?   @map("pickup_instructions")
 
   status PickupRequestStatus @default(PENDING_ASSIGNMENT)
 
@@ -1080,6 +1089,16 @@ model Coupon {
   /// Total redemptions allowed across all customers. Null means unlimited.
   maxRedemptions   Int?      @map("max_redemptions")
   timesUsed        Int       @default(0) @map("times_used")
+  /// Only this customer may use the code. Null means anyone.
+  customerId       String?   @map("customer_id")
+  /// Each customer may use the code once, however many redemptions are left in total.
+  oncePerCustomer  Boolean   @default(false) @map("once_per_customer")
+  /// Not usable before this moment. Null means from the moment it is created.
+  startsAt         DateTime? @map("starts_at")
+  /// The code only works on a price at or above this. Null means no minimum.
+  minOrderAmount   Float?    @map("min_order_amount")
+  /// For the admin: who it was made for, or why.
+  note             String?
   createdByAdminId String?   @map("created_by_admin_id")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
@@ -1087,9 +1106,11 @@ model Coupon {
   deletedAt        DateTime? @map("deleted_at")
 
   createdBy      AdminUser?      @relation("CouponCreatedBy", fields: [createdByAdminId], references: [id])
+  customer       Customer?       @relation("CustomerCoupons", fields: [customerId], references: [id])
   orders         Order[]
   pickupRequests PickupRequest[]
 
+  @@index([customerId])
   @@map("coupons")
 }
 

@@ -91,7 +91,7 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { label: "People", href: "/admin/people", icon: Users },
       // ADMIN-only, matching AdminB2bLinksController: whoever holds a link can place orders
       // billed to that customer, so issuing one is the same bar as company settings.
-      { label: "B2B Links", href: "/admin/b2b-links", icon: Link2, roles: ["ADMIN"] },
+      { label: "B2B Invitations", href: "/admin/b2b-links", icon: Link2, roles: ["ADMIN"] },
     ],
   },
   {

@@ -827,7 +827,9 @@ describe('InvoicesService', () => {
       expect(extras.consignor).toEqual({
         name: 'Lakshmi Narayana',
         addressLines: ['Plot 14, Kukatpally', 'Hyderabad 500072'],
+        legalName: null,
         phone: '+91 98480 22338',
+        email: null,
         idLine: 'AADHAAR NO. 4821 7730 1956',
       });
       expect(extras.consignee).toMatchObject({
@@ -847,11 +849,57 @@ describe('InvoicesService', () => {
       ]);
     });
 
-    it('refuses an invoice with neither a customer nor a name and phone', async () => {
+    it('bills the consignor when no customer or bill-to is given', async () => {
+      await service.issueCustom({ grossAmount: 500, shipment }, 'admin-1');
+
+      expect(prisma.customer.findUnique).not.toHaveBeenCalled();
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.customerId).toBeNull();
+      expect(data.recipientName).toBe('Lakshmi Narayana');
+      expect(data.recipientPhone).toBe('+91 98480 22338');
+    });
+
+    it('prints the legal name as the billed name when one is given', async () => {
+      await service.issueCustom(
+        {
+          grossAmount: 500,
+          shipment: {
+            ...shipment,
+            consignor: {
+              ...shipment.consignor,
+              legalName: 'L N Traders Pvt Ltd',
+            },
+          },
+        },
+        'admin-1',
+      );
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.recipientName).toBe('L N Traders Pvt Ltd');
+    });
+
+    it('refuses an invoice with no customer, no bill-to and no consignor', async () => {
       await expect(
-        service.issueCustom({ grossAmount: 500, shipment }, 'admin-1'),
+        service.issueCustom(
+          { grossAmount: 500, shipment: { ...shipment, consignor: null } },
+          'admin-1',
+        ),
       ).rejects.toThrow(/Pick a customer/);
       expect(prisma.invoice.create).not.toHaveBeenCalled();
+    });
+
+    it('prints the date typed, and refuses one in the future', async () => {
+      await service.issueCustom(
+        { grossAmount: 500, shipment, invoiceDate: '2026-04-02' },
+        'admin-1',
+      );
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.invoiceDate.toISOString().slice(0, 10)).toBe('2026-04-02');
+      await expect(
+        service.issueCustom(
+          { grossAmount: 500, shipment, invoiceDate: '2099-01-01' },
+          'admin-1',
+        ),
+      ).rejects.toThrow(/future/);
     });
 
     it('stores nothing extra on an ordinary custom invoice', async () => {

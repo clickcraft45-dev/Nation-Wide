@@ -1,0 +1,53 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../database/prisma.service';
+import { StorageService } from '../../database/storage.service';
+
+/**
+ * The photo that backs up a recorded payment: a UPI screenshot, a bank slip. The file goes to S3
+ * and only its key is stored. A replaced photo is left in the bucket, not deleted, for the same
+ * reason expense bills are: it is a financial record.
+ */
+@Injectable()
+export class OrderPaymentProofService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
+
+  async attach(
+    id: string,
+    file: { buffer: Buffer; mimetype: string; originalname: string },
+  ): Promise<void> {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    const extension = file.originalname.split('.').pop()?.toLowerCase();
+    const key = `orders/${id}/payment-proof-${Date.now()}${extension ? `.${extension}` : ''}`;
+    await this.storage.put(key, file.buffer, file.mimetype);
+    await this.prisma.order.update({
+      where: { id },
+      data: {
+        paymentProofKey: key,
+        paymentProofName: file.originalname.slice(0, 200),
+      },
+    });
+  }
+
+  async url(id: string): Promise<string> {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      select: { paymentProofKey: true, paymentProofName: true },
+    });
+    if (!order?.paymentProofKey) {
+      throw new NotFoundException('This order has no payment photo attached');
+    }
+    return this.storage.presignGet(
+      order.paymentProofKey,
+      300,
+      order.paymentProofName ?? undefined,
+    );
+  }
+}
