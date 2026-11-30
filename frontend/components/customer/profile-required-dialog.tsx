@@ -7,12 +7,13 @@ import { apiClient, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Label, FieldError } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidE164 } from "@/lib/dial-codes";
 
 const MIN_ADDRESS = 10;
 
 /** A phone is real when it is a full international number, not the "google:<id>" placeholder. */
 export function hasRealPhone(phone: string | null | undefined): boolean {
-  return Boolean(phone && /^\+[1-9]\d{7,14}$/.test(phone));
+  return Boolean(phone && isValidE164(phone));
 }
 
 /**

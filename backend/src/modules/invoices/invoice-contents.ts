@@ -4,6 +4,10 @@ import type {
   ParcelPackageDto,
   ShipmentItemDto,
 } from '@nationwide/shared-types';
+import {
+  INVOICE_SCHEDULE_COLUMNS,
+  type InvoiceScheduleColumnKey,
+} from '@nationwide/shared-types';
 
 /** "61*42*24" when all three sides are known, as the office writes it on the box. */
 function dimensionsOf(pkg: ParcelPackageDto | undefined): string | null {
@@ -166,6 +170,28 @@ export interface InvoiceShipmentExtras {
   weightKg: number | null;
   /** Origin, carrier, service and terms, in that order; blanks left out. */
   details: { label: string; value: string }[];
+  /** The shipment-table columns to print; null means all. */
+  scheduleColumns: InvoiceScheduleColumnKey[] | null;
+  layout: 'STANDARD' | 'FREIGHT_BILL';
+  hsnCode: string | null;
+  billingPeriod: { from: string | null; to: string | null } | null;
+  bank: {
+    name: string | null;
+    ifsc: string | null;
+    accountNo: string | null;
+  } | null;
+  extraColumns: string[];
+}
+
+/** Only known column keys, in print order; null when nothing is chosen (so: all of them). */
+export function validScheduleColumns(
+  raw: readonly string[] | null | undefined,
+): InvoiceScheduleColumnKey[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const chosen = INVOICE_SCHEDULE_COLUMNS.map((c) => c.key).filter((key) =>
+    raw.includes(key),
+  );
+  return chosen.length > 0 ? chosen : null;
 }
 
 const lines = (text: string | null | undefined) =>
@@ -229,6 +255,28 @@ export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
   return {
     consignor,
     consignee,
+    scheduleColumns: validScheduleColumns(d.scheduleColumns),
+    layout: d.layout === 'FREIGHT_BILL' ? 'FREIGHT_BILL' : 'STANDARD',
+    hsnCode: clean(d.hsnCode),
+    billingPeriod:
+      clean(d.billingPeriod?.from) || clean(d.billingPeriod?.to)
+        ? {
+            from: clean(d.billingPeriod?.from),
+            to: clean(d.billingPeriod?.to),
+          }
+        : null,
+    bank:
+      clean(d.bank?.name) || clean(d.bank?.ifsc) || clean(d.bank?.accountNo)
+        ? {
+            name: clean(d.bank?.name),
+            ifsc: clean(d.bank?.ifsc),
+            accountNo: clean(d.bank?.accountNo),
+          }
+        : null,
+    extraColumns: (d.extraColumns ?? [])
+      .map((label) => label?.trim())
+      .filter((label): label is string => Boolean(label))
+      .slice(0, 3),
     shipments: awb
       ? [{ trackingNumber: awb, providerName: carrier ?? '' }]
       : [],
@@ -278,6 +326,28 @@ export function cleanShipment(
     service: t(input.service),
     terms: t(input.terms),
     chargeableWeightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
+    scheduleColumns: validScheduleColumns(input.scheduleColumns),
+    layout: input.layout === 'FREIGHT_BILL' ? 'FREIGHT_BILL' : null,
+    hsnCode: t(input.hsnCode),
+    billingPeriod:
+      t(input.billingPeriod?.from) || t(input.billingPeriod?.to)
+        ? {
+            from: t(input.billingPeriod?.from),
+            to: t(input.billingPeriod?.to),
+          }
+        : null,
+    bank:
+      t(input.bank?.name) || t(input.bank?.ifsc) || t(input.bank?.accountNo)
+        ? {
+            name: t(input.bank?.name),
+            ifsc: t(input.bank?.ifsc),
+            accountNo: t(input.bank?.accountNo),
+          }
+        : null,
+    extraColumns: (input.extraColumns ?? [])
+      .map((label) => label?.trim())
+      .filter((label): label is string => Boolean(label))
+      .slice(0, 3),
   };
   return Object.values(out).some((v) => v !== null) ? out : null;
 }

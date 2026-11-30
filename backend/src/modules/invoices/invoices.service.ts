@@ -818,6 +818,12 @@ export class InvoicesService {
       consignee: printed.consignee,
       consignor: printed.consignor,
       shipmentDetails: printed.details,
+      scheduleColumns: printed.scheduleColumns,
+      layout: printed.layout,
+      hsnCode: printed.hsnCode,
+      billingPeriod: printed.billingPeriod,
+      bank: printed.bank,
+      extraColumns: printed.extraColumns,
     };
   }
 
@@ -1196,30 +1202,86 @@ export class InvoicesService {
       const repaired = await this.repairMissingPdf(invoice);
       return { buffer: repaired, filename: this.filenameFor(invoice) };
     }
-    const buffer = await this.storage.get(invoice.pdfPath);
+    // Not yet with the customer: it still follows the current template (see refreshFromTemplate).
+    const current = await this.refreshFromTemplate(invoice);
+    const buffer = await this.storage.get(current.pdfPath ?? invoice.pdfPath);
     return { buffer, filename: this.filenameFor(invoice) };
   }
 
   /**
-   * Render and store the document for an invoice that has none, and remember where it went.
+   * An invoice that has not been sent yet follows the active brand template.
    *
-   * Uses the invoice's OWN frozen columns for everything statutory — the parties, the place of
-   * supply, the tax split — so what comes out is the bill that was issued, not a fresh one priced
-   * at today's rates. Only the presentation (logo, terms) comes from current settings, which is
-   * the same thing that would have happened had the upload succeeded first time.
+   * The PDF is drawn once, when the invoice is issued, and the supplier's name, GSTIN, address
+   * and contact details are copied onto the invoice at that moment. Without this, editing the
+   * template (a new legal name, a corrected address, new terms, a new logo, a new layout) never
+   * reached the invoices generated automatically after a payment: they kept showing the old
+   * details until someone cancelled and reissued them.
+   *
+   * Once the customer has the invoice, it is theirs and a filed tax document: it never changes
+   * (see readPdf). Supplier state and the tax split also stay as issued, because changing the
+   * state would change which tax applies. Only ORDER and CUSTOM invoices can be redrawn from
+   * their own stored data; a consolidated one is left alone. Never throws: a template that is
+   * incomplete simply leaves the invoice as it was.
    */
-  private async repairMissingPdf(invoice: Invoice): Promise<Buffer> {
-    const settings = await this.companySettings.get();
+  private async refreshFromTemplate(invoice: Invoice): Promise<Invoice> {
+    if (
+      invoice.sentAt ||
+      invoice.status === 'CANCELLED' ||
+      (invoice.kind !== 'ORDER' && invoice.kind !== 'CUSTOM')
+    ) {
+      return invoice;
+    }
+    try {
+      const settings = await this.requireCompleteSettings();
+      const supplier = {
+        supplierName: settings.legalName!,
+        supplierGstin: settings.gstin!,
+        supplierAddress: settings.address!,
+        supplierEmail: settings.supportEmail,
+        supplierPhone: settings.supportPhone,
+      };
+      const refreshed =
+        invoice.supplierName === supplier.supplierName &&
+        invoice.supplierGstin === supplier.supplierGstin &&
+        invoice.supplierAddress === supplier.supplierAddress &&
+        invoice.supplierEmail === supplier.supplierEmail &&
+        invoice.supplierPhone === supplier.supplierPhone
+          ? invoice
+          : await this.prisma.invoice.update({
+              where: { id: invoice.id },
+              data: supplier,
+            });
+      const pdfPath = await this.renderStoredInvoice(refreshed, settings);
+      return pdfPath === refreshed.pdfPath
+        ? refreshed
+        : await this.prisma.invoice.update({
+            where: { id: refreshed.id },
+            data: { pdfPath },
+          });
+    } catch (error) {
+      this.logger.warn(
+        `Invoice ${invoice.invoiceNumber} was not refreshed from the template: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return invoice;
+    }
+  }
+
+  /** Draws an invoice from its own stored data and the given template; returns the storage key. */
+  private async renderStoredInvoice(
+    invoice: Invoice,
+    settings: InvoiceBranding,
+  ): Promise<string> {
     const order = invoice.orderId
       ? await this.prisma.order.findUnique({
           where: { id: invoice.orderId },
           ...ORDER_FOR_INVOICE,
         })
       : null;
-
-    const pdfPath = order
-      ? await this.renderAndStorePdf(invoice, order, settings)
-      : await this.storePdf(
+    return order
+      ? this.renderAndStorePdf(invoice, order, settings)
+      : this.storePdf(
           invoice,
           {
             ...this.builderExtras(shipmentExtras(invoice.customShipment)),
@@ -1232,6 +1294,19 @@ export class InvoicesService {
           },
           settings,
         );
+  }
+
+  /**
+   * Render and store the document for an invoice that has none, and remember where it went.
+   *
+   * Uses the invoice's OWN frozen columns for everything statutory — the parties, the place of
+   * supply, the tax split — so what comes out is the bill that was issued, not a fresh one priced
+   * at today's rates. Only the presentation (logo, terms) comes from current settings, which is
+   * the same thing that would have happened had the upload succeeded first time.
+   */
+  private async repairMissingPdf(invoice: Invoice): Promise<Buffer> {
+    const settings = await this.companySettings.get();
+    const pdfPath = await this.renderStoredInvoice(invoice, settings);
 
     await this.prisma.invoice.update({
       where: { id: invoice.id },
@@ -1313,6 +1388,9 @@ export class InvoicesService {
         "This customer's account was deleted, so there is no one to send it to. Download the PDF instead.",
       );
     }
+    // What the customer receives is the invoice as the template reads today. After this send it
+    // is theirs and stops changing.
+    await this.refreshFromTemplate(invoice);
 
     await this.notifications.enqueue(
       invoice.customerId,

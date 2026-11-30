@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { isValidE164 } from "@/lib/dial-codes";
 
 /**
  * Edits the profile fields of an existing internal account. Role and active state are changed
@@ -34,7 +35,7 @@ export function EditAdminUserDialog({
 
   async function handleSubmit(e: React.SubmitEvent) {
     e.preventDefault();
-    if (phone.trim() && !/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
+    if (phone.trim() && !isValidE164(phone.trim())) {
       setError("Phone must be in E.164 format, e.g. +919876543210.");
       return;
     }

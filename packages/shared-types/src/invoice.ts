@@ -142,6 +142,26 @@ export interface ConsolidatedOrderCandidateDto {
  * AWB and no weight, and forcing a placeholder into those columns would put fiction on a tax
  * document.
  */
+/**
+ * The columns of the shipment table an admin can switch on or off. The serial number and the
+ * row total are always shown, so they are not in this list. Order here is the order printed.
+ */
+export const INVOICE_SCHEDULE_COLUMNS = [
+  { key: "awb", label: "AWB No." },
+  { key: "date", label: "Date" },
+  { key: "destination", label: "Destination" },
+  { key: "pieces", label: "Pcs" },
+  { key: "network", label: "Network" },
+  { key: "service", label: "D/S" },
+  { key: "weight", label: "Weight" },
+  { key: "amount", label: "Amount" },
+  { key: "customsDuty", label: "Customs Duty" },
+  { key: "pss", label: "PSS" },
+  { key: "fsc", label: "FSC" },
+] as const;
+
+export type InvoiceScheduleColumnKey = (typeof INVOICE_SCHEDULE_COLUMNS)[number]["key"];
+
 export interface CustomInvoiceLineDto {
   awbNumber?: string | null;
   /** Date of supply for this shipment, ISO 8601. */
@@ -152,6 +172,8 @@ export interface CustomInvoiceLineDto {
   /** Document or sample/parcel service code, e.g. "SPX" / "FE". */
   service?: string | null;
   weightKg?: number | null;
+  /** Number of pieces (boxes) in the shipment. */
+  pieces?: number | null;
   /** Base freight. */
   amount: number;
   /** GMR / commercial charge. */
@@ -160,6 +182,11 @@ export interface CustomInvoiceLineDto {
   pss?: number | null;
   /** Fuel surcharge. */
   fsc?: number | null;
+  /**
+   * Amounts for the invoice's own named charge columns ("US Inbound Fee"), in the order the
+   * labels are listed in the shipment's `extraColumns`.
+   */
+  extras?: number[] | null;
 }
 
 /**
@@ -172,7 +199,8 @@ export function customInvoiceLineTotal(line: CustomInvoiceLineDto): number {
     (line.amount ?? 0) +
     (line.otherCharges ?? 0) +
     (line.pss ?? 0) +
-    (line.fsc ?? 0);
+    (line.fsc ?? 0) +
+    (line.extras ?? []).reduce((acc, n) => acc + (Number.isFinite(n) ? n : 0), 0);
   return Math.round(sum * 100) / 100;
 }
 
@@ -277,6 +305,21 @@ export interface CustomInvoiceShipmentDto {
   terms?: string | null;
   /** The weight charged on; blank, the invoice prints only the boxes' actual weight. */
   chargeableWeightKg?: number | null;
+  /**
+   * Which columns of the shipment table are printed. Missing or empty means all of them. The
+   * serial number and the row total are always printed.
+   */
+  scheduleColumns?: InvoiceScheduleColumnKey[] | null;
+  /** The page layout: the standard tax invoice, or the freight bill (a landscape shipment list). */
+  layout?: "STANDARD" | "FREIGHT_BILL" | null;
+  /** HSN code printed beside the SAC code on a freight bill. */
+  hsnCode?: string | null;
+  /** The period a freight bill covers, YYYY-MM-DD ("Invoice From" / "Invoice To"). */
+  billingPeriod?: { from?: string | null; to?: string | null } | null;
+  /** Where to pay, printed on a freight bill. */
+  bank?: { name?: string | null; ifsc?: string | null; accountNo?: string | null } | null;
+  /** Names of extra charge columns the office added to the table, e.g. "US Inbound Fee". */
+  extraColumns?: string[] | null;
 }
 
 /** Who a builder invoice is billed to when there is no customer account for them. */

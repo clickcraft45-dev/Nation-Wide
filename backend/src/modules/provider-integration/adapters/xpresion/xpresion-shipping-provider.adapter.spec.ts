@@ -126,7 +126,7 @@ describe('XpresionShippingProviderAdapter', () => {
 
     expect(mockedPost).toHaveBeenCalledWith(
       'https://xpresion.worldfirst.in/api/v1/Tracking/Tracking',
-      { UserID: 'nw-user', Password: 'nw-pass', AWBNo: '300002297', Type: 'A' },
+      { UserID: 'nw-user', Password: 'nw-pass', AWBNo: '300002297' },
       6000,
     );
   });

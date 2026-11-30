@@ -13,6 +13,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Logo } from "@/components/brand/logo";
 import { useTurnstile } from "@/components/ui/turnstile";
+import { isValidE164 } from "@/lib/dial-codes";
 
 interface FormState {
   name: string;
@@ -29,7 +30,7 @@ function isValidEmail(value: string): boolean {
 }
 
 function isValidPhone(value: string): boolean {
-  return /^\+[1-9]\d{7,14}$/.test(value);
+  return isValidE164(value);
 }
 
 export default function RegisterPage() {

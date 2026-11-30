@@ -263,6 +263,100 @@ export const DIAL_COUNTRIES: DialCountry[] = [
 
 const DEFAULT_DIAL_COUNTRY = "IN";
 
+/**
+ * How many digits a number has after its country code, where the country is strict about it.
+ * Anywhere not listed gets the E.164 ceiling (15 digits in all, country code included).
+ */
+const NATIONAL_LENGTH: Record<string, number> = {
+  IN: 10,
+  US: 10,
+  CA: 10,
+  GB: 10,
+  AU: 9,
+  NZ: 10,
+  AE: 9,
+  SA: 9,
+  QA: 8,
+  KW: 8,
+  OM: 8,
+  BH: 8,
+  SG: 8,
+  HK: 8,
+  MY: 10,
+  LK: 9,
+  NP: 10,
+  BD: 10,
+  PK: 10,
+  ZA: 9,
+  NG: 10,
+  KE: 9,
+  PH: 10,
+  TH: 9,
+  JP: 10,
+  CN: 11,
+  DE: 11,
+  FR: 9,
+  IT: 10,
+  ES: 9,
+  NL: 9,
+  MX: 10,
+  BR: 11,
+  RU: 10,
+};
+
+/** The most digits a national number may have for this country. */
+export function nationalMaxLength(countryCode: string, dial: string): number {
+  const strict = NATIONAL_LENGTH[countryCode];
+  if (strict) return strict;
+  // NANP territories carry their area code in the dial code (+1684): seven digits are left.
+  if (dial.startsWith("+1") && dial.length > 2) return 7;
+  return 15 - (dial.length - 1);
+}
+
+/**
+ * What goes in the number box, from whatever was typed or pasted into it.
+ *
+ * The country is already chosen in front of the box, so a number pasted with its code
+ * ("+91 98765 43210", "919876543210", "09876543210") would otherwise be stored as "+91" followed
+ * by another "91": the country code twice. The code is dropped when the digits are more than a
+ * national number can be, a leading trunk zero is dropped for India, and anything past the
+ * country's length is cut off.
+ */
+export function normalizeNational(
+  countryCode: string,
+  dial: string,
+  input: string,
+): string {
+  let digits = input.replace(/\D/g, "");
+  const dialDigits = dial.slice(1);
+  const max = nationalMaxLength(countryCode, dial);
+  const pastedWithPlus = input.trim().startsWith("+");
+  if (
+    digits.startsWith(dialDigits) &&
+    (pastedWithPlus || digits.length > max)
+  ) {
+    digits = digits.slice(dialDigits.length);
+  }
+  if (countryCode === "IN" && digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, max);
+}
+
+/**
+ * Whether a stored "+..." number is a plausible one: 8 to 15 digits in all, and for the countries
+ * with a fixed length, exactly that many after the code (so India is +91 and ten digits, and
+ * "+91919876543210" is refused rather than saved).
+ */
+export function isValidE164(value: string): boolean {
+  if (!/^\+[1-9]\d{7,14}$/.test(value)) return false;
+  const match = [...DIAL_COUNTRIES]
+    .sort((a, b) => b.dial.length - a.dial.length)
+    .find((c) => value.startsWith(c.dial));
+  if (!match) return true;
+  const national = value.length - match.dial.length;
+  const strict = NATIONAL_LENGTH[match.code];
+  return strict ? national === strict : true;
+}
+
 /** "+91" + "9876543210" -> "+919876543210". Non-digits in the national part are dropped. */
 export function toE164(dial: string, nationalNumber: string): string {
   const digits = nationalNumber.replace(/\D/g, "");
@@ -280,7 +374,10 @@ export function fromE164(
   countries: DialCountry[],
 ): { countryCode: string; nationalNumber: string } {
   if (!value.startsWith("+")) {
-    return { countryCode: DEFAULT_DIAL_COUNTRY, nationalNumber: value.replace(/\D/g, "") };
+    return {
+      countryCode: DEFAULT_DIAL_COUNTRY,
+      nationalNumber: value.replace(/\D/g, ""),
+    };
   }
   // Longest dial code first: +1 would otherwise swallow every +1xxx territory.
   const match = [...countries]
@@ -288,7 +385,13 @@ export function fromE164(
     .find((c) => value.startsWith(c.dial));
 
   if (!match) {
-    return { countryCode: DEFAULT_DIAL_COUNTRY, nationalNumber: value.slice(1) };
+    return {
+      countryCode: DEFAULT_DIAL_COUNTRY,
+      nationalNumber: value.slice(1),
+    };
   }
-  return { countryCode: match.code, nationalNumber: value.slice(match.dial.length) };
+  return {
+    countryCode: match.code,
+    nationalNumber: value.slice(match.dial.length),
+  };
 }

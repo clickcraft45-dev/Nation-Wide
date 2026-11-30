@@ -144,7 +144,13 @@ describe('InvoicesService', () => {
     };
 
     it('serves the stored document without re-rendering it', async () => {
-      prisma.invoice.findUnique.mockResolvedValue(issued);
+      // Sent: the customer has it, so it is a filed tax record and never changes.
+      prisma.invoice.findUnique.mockResolvedValue({
+        ...issued,
+        kind: 'CUSTOM',
+        status: 'ISSUED',
+        sentAt: new Date('2026-09-26T00:00:00.000Z'),
+      });
 
       const { filename } = await service.readPdf('inv-1');
 
@@ -152,6 +158,58 @@ describe('InvoicesService', () => {
       // The stored PDF is the tax record. Reprinting it from today's settings would rewrite it.
       expect(invoicePdf.render).not.toHaveBeenCalled();
       expect(filename).toBe('NW-2026-27-00042.pdf');
+    });
+
+    describe('an invoice not sent yet follows the current template', () => {
+      const unsent = {
+        ...issued,
+        kind: 'CUSTOM',
+        status: 'ISSUED',
+        sentAt: null,
+        supplierName: 'Old Legal Name',
+        supplierGstin: COMPLETE_SETTINGS.gstin,
+        supplierAddress: COMPLETE_SETTINGS.address,
+        supplierEmail: COMPLETE_SETTINGS.supportEmail,
+        supplierPhone: COMPLETE_SETTINGS.supportPhone,
+      };
+
+      it('takes the new supplier details and redraws the PDF', async () => {
+        prisma.invoice.findUnique.mockResolvedValue(unsent);
+        prisma.invoice.update.mockResolvedValue({
+          ...unsent,
+          supplierName: COMPLETE_SETTINGS.legalName,
+        });
+
+        await service.readPdf('inv-1');
+
+        expect(prisma.invoice.update).toHaveBeenCalledWith({
+          where: { id: 'inv-1' },
+          data: expect.objectContaining({
+            supplierName: COMPLETE_SETTINGS.legalName,
+          }) as object,
+        });
+        expect(invoicePdf.render).toHaveBeenCalled();
+      });
+
+      it('leaves a cancelled invoice alone', async () => {
+        prisma.invoice.findUnique.mockResolvedValue({
+          ...unsent,
+          status: 'CANCELLED',
+        });
+        await service.readPdf('inv-1');
+        expect(invoicePdf.render).not.toHaveBeenCalled();
+      });
+
+      it('serves the stored copy if the template is incomplete', async () => {
+        prisma.invoice.findUnique.mockResolvedValue(unsent);
+        companySettings.get.mockResolvedValue({
+          ...COMPLETE_SETTINGS,
+          gstin: null,
+        });
+        const { filename } = await service.readPdf('inv-1');
+        expect(invoicePdf.render).not.toHaveBeenCalled();
+        expect(filename).toBe('NW-2026-27-00042.pdf');
+      });
     });
 
     // The hole this closed: the invoice row is created first and the PDF uploaded after, so an

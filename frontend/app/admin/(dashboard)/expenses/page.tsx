@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { DateField } from "@/components/ui/date-field";
 import { useAuth } from "@/state/auth-context";
+import { compressImage } from "@/lib/utils/compress-image";
 import {
   ExpenseFormDialog,
   type ExpenseFormValues,
@@ -111,7 +112,8 @@ export default function AdminExpensesPage() {
         // Deliberately after the expense is saved and reported separately: an S3 hiccup should
         // cost the attachment, not the ledger entry that was just recorded.
         const form = new FormData();
-        form.append("file", receiptFile);
+        // Photos are shrunk first; a PDF bill is passed through untouched.
+        form.append("file", await compressImage(receiptFile));
         try {
           await apiClient.postForm(`/admin/expenses/${saved.id}/receipt`, form);
         } catch (err) {

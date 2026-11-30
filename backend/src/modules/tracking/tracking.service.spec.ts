@@ -43,6 +43,7 @@ describe('TrackingService', () => {
       findFirst: jest.Mock;
       findMany: jest.Mock;
       createMany: jest.Mock;
+      update: jest.Mock;
     };
     trackingStatus: { findMany: jest.Mock };
     apiRequestLog: { create: jest.Mock };
@@ -73,6 +74,7 @@ describe('TrackingService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
         findMany: jest.fn().mockResolvedValue([]),
         createMany: jest.fn(),
+        update: jest.fn(),
       },
       trackingStatus: {
         findMany: jest.fn().mockResolvedValue(CANONICAL_STATUSES),
@@ -113,7 +115,7 @@ describe('TrackingService', () => {
     beforeEach(() => {
       prisma.shipment.findUnique.mockResolvedValue(null);
       (prisma as unknown as Record<string, unknown>).shippingProvider = {
-        findFirst: jest.fn().mockResolvedValue(iclProvider),
+        findMany: jest.fn().mockResolvedValue([iclProvider]),
       };
     });
 
@@ -147,6 +149,51 @@ describe('TrackingService', () => {
         'tracking:AWB:6003770226',
         expect.any(String),
         expect.any(Number),
+      );
+    });
+
+    it('finds an AWB that belongs to another reseller than the first', async () => {
+      const atlantic = {
+        id: 'atl',
+        code: 'ATLANTIC',
+        name: 'Atlantic',
+        adapterClass: 'XpresionShippingProviderAdapter:ATLANTIC',
+      };
+      const manual = {
+        id: 'man',
+        code: 'WF',
+        name: 'World First',
+        adapterClass: 'ManualAdapter',
+      };
+      (prisma as unknown as Record<string, { findMany: jest.Mock }>)
+        .shippingProvider.findMany.mockResolvedValue([
+          iclProvider,
+          manual,
+          atlantic,
+        ]);
+      const events = [
+        {
+          status: 'IN_TRANSIT',
+          rawStatus: 'In Transit',
+          location: 'DUBAI',
+          eventTime: new Date('2026-11-02T10:00:00Z'),
+        },
+      ];
+      providerRegistry.resolve.mockImplementation((adapterClass: string) => ({
+        trackShipment: jest
+          .fn()
+          .mockImplementation(() =>
+            adapterClass.endsWith(':ATLANTIC')
+              ? Promise.resolve({ events })
+              : Promise.reject(new Error('AWB does not exist..!')),
+          ),
+      }));
+
+      const result = await service.getStatus('A1B2C3D4E5');
+
+      expect(result.carrier?.code).toBe('ATLANTIC');
+      expect(providerRegistry.resolve).not.toHaveBeenCalledWith(
+        'ManualAdapter',
       );
     });
 
@@ -564,8 +611,6 @@ describe('TrackingService', () => {
       ],
     });
     const deliveredAt = new Date('2026-10-21T15:16:00.000Z');
-    (prisma.trackingEvent as unknown as Record<string, jest.Mock>).update =
-      jest.fn();
     // The newest stored scan is the one saved before we could read "Proof of Delivery".
     prisma.trackingEvent.findFirst
       .mockResolvedValueOnce({ eventTime: deliveredAt })

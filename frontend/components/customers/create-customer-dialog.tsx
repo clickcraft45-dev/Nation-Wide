@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidE164 } from "@/lib/dial-codes";
 
 interface FormState {
   name: string;
@@ -46,10 +47,10 @@ export function CreateCustomerDialog({
   function validate(): boolean {
     const next: Partial<FormState> = {};
     if (!form.name.trim()) next.name = business ? "Business name is required." : "Name is required.";
-    if (!/^\+[1-9]\d{7,14}$/.test(form.phone)) {
+    if (!isValidE164(form.phone)) {
       next.phone = "Phone must be in E.164 format, e.g. +919876543210.";
     }
-    if (form.alternatePhone && !/^\+[1-9]\d{7,14}$/.test(form.alternatePhone)) {
+    if (form.alternatePhone && !isValidE164(form.alternatePhone)) {
       next.alternatePhone = "Alternate phone must be in E.164 format, e.g. +919876543210.";
     }
     if (business && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {

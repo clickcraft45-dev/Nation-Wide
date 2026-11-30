@@ -6,6 +6,7 @@ import {
   type InvoiceBranding,
   type InvoiceExtras,
 } from './templates/tax-invoice-template';
+import { renderFreightBill } from './templates/freight-bill-template';
 import { renderCustomsInvoice } from './templates/customs-invoice-template';
 import { renderInvoiceStatement } from './templates/invoice-statement-template';
 import type {
@@ -36,12 +37,10 @@ export class InvoicePdfService {
       : undefined;
 
     const { renderToBuffer } = await import('@react-pdf/renderer');
-    const document = await renderTaxInvoice(
-      invoice,
-      extras,
-      logoBuffer,
-      branding,
-    );
+    // The freight bill is the same invoice on a different page (see freight-bill-template.ts).
+    const render =
+      extras.layout === 'FREIGHT_BILL' ? renderFreightBill : renderTaxInvoice;
+    const document = await render(invoice, extras, logoBuffer, branding);
     return renderToBuffer(document as Parameters<typeof renderToBuffer>[0]);
   }
 

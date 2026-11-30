@@ -72,7 +72,7 @@ export interface StoredPhoto {
  * better kept than refused at the customer's door.
  */
 export async function compressPhoto(
-  file: Express.Multer.File,
+  file: Pick<Express.Multer.File, 'buffer' | 'mimetype'>,
 ): Promise<StoredPhoto> {
   try {
     // Lazy, as in FlagService: sharp is a native binding and stays out of the boot path.

@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/page-state";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { InstallAppButton } from "@/components/pwa/install-prompt";
+import { isValidE164 } from "@/lib/dial-codes";
 
 export default function CustomerProfilePage() {
   const [customer, setCustomer] = useState<CustomerDto | null>(null);
@@ -42,7 +43,7 @@ export default function CustomerProfilePage() {
 
   async function handleSave(e: SubmitEvent) {
     e.preventDefault();
-    if (alternatePhone && !/^\+[1-9]\d{7,14}$/.test(alternatePhone)) {
+    if (alternatePhone && !isValidE164(alternatePhone)) {
       showToast({ variant: "error", title: "Enter the alternate number with its country code, e.g. +919876543210." });
       return;
     }

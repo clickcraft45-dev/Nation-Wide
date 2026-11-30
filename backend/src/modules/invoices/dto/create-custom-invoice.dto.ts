@@ -1,7 +1,13 @@
 import { Type } from 'class-transformer';
 import {
+  INVOICE_SCHEDULE_COLUMNS,
+  type InvoiceScheduleColumnKey,
+} from '@nationwide/shared-types';
+import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
+  IsIn,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -49,6 +55,11 @@ class CustomInvoiceLineInput {
   @Min(0)
   weightKg?: number;
 
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 0 })
+  @Min(0)
+  pieces?: number;
+
   /** Base freight. */
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -69,6 +80,14 @@ class CustomInvoiceLineInput {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   fsc?: number;
+
+  /** Amounts for the invoice's own charge columns, in the order of `extraColumns`. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @IsNumber({ maxDecimalPlaces: 2 }, { each: true })
+  @Min(0, { each: true })
+  extras?: number[];
 }
 
 class CustomBoxItemInput {
@@ -136,6 +155,17 @@ class ConsigneeInput {
   @IsOptional() @IsString() @MaxLength(120) email?: string | null;
 }
 
+class BillingPeriodInput {
+  @IsOptional() @IsDateString() from?: string | null;
+  @IsOptional() @IsDateString() to?: string | null;
+}
+
+class BankInput {
+  @IsOptional() @IsString() @MaxLength(80) name?: string | null;
+  @IsOptional() @IsString() @MaxLength(20) ifsc?: string | null;
+  @IsOptional() @IsString() @MaxLength(30) accountNo?: string | null;
+}
+
 /** The shipment a builder invoice is for. Mirrors CustomInvoiceShipmentDto. */
 class CustomInvoiceShipmentInput {
   @IsOptional()
@@ -153,6 +183,36 @@ class CustomInvoiceShipmentInput {
   @IsOptional() @IsString() @MaxLength(60) carrier?: string | null;
   @IsOptional() @IsString() @MaxLength(60) service?: string | null;
   @IsOptional() @IsString() @MaxLength(120) terms?: string | null;
+
+  @IsOptional()
+  @IsIn(['STANDARD', 'FREIGHT_BILL'])
+  layout?: 'STANDARD' | 'FREIGHT_BILL' | null;
+
+  @IsOptional() @IsString() @MaxLength(20) hsnCode?: string | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BillingPeriodInput)
+  billingPeriod?: BillingPeriodInput | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BankInput)
+  bank?: BankInput | null;
+
+  /** Labels of the extra charge columns (at most three). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @IsString({ each: true })
+  @MaxLength(30, { each: true })
+  extraColumns?: string[] | null;
+
+  /** The shipment-table columns to print; omit for all. */
+  @IsOptional()
+  @IsArray()
+  @IsIn(INVOICE_SCHEDULE_COLUMNS.map((c) => c.key), { each: true })
+  scheduleColumns?: InvoiceScheduleColumnKey[] | null;
 
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 3 })

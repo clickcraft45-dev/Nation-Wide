@@ -4,7 +4,12 @@ import { useMemo, useState } from "react";
 import { NativeSelect } from "@/components/ui/select";
 import { cn } from "@/lib/utils/cn";
 import { Input } from "@/components/ui/input";
-import { DIAL_COUNTRIES as countries, fromE164, toE164 } from "@/lib/dial-codes";
+import {
+  DIAL_COUNTRIES as countries,
+  fromE164,
+  normalizeNational,
+  toE164,
+} from "@/lib/dial-codes";
 
 /**
  * A phone field with its country in front of it.
@@ -46,7 +51,8 @@ export function PhoneInput({
   // cannot tell them apart.
   const pickedDial = countries.find((c) => c.code === pickedCountry)?.dial;
   const pickedStillFits =
-    pickedCountry !== null && (!value || (pickedDial ? value.startsWith(pickedDial) : false));
+    pickedCountry !== null &&
+    (!value || (pickedDial ? value.startsWith(pickedDial) : false));
   const countryCode = pickedStillFits ? pickedCountry : parsed.countryCode;
   const nationalNumber = parsed.nationalNumber;
   const dial = countries.find((c) => c.code === countryCode)?.dial ?? "+91";
@@ -54,7 +60,10 @@ export function PhoneInput({
   function selectCountry(nextCode: string) {
     setPickedCountry(nextCode);
     const nextDial = countries.find((c) => c.code === nextCode)?.dial ?? dial;
-    onChange(toE164(nextDial, nationalNumber));
+    // Re-fitted to the new country: ten digits kept for India may be too many for Singapore.
+    onChange(
+      toE164(nextDial, normalizeNational(nextCode, nextDial, nationalNumber)),
+    );
   }
 
   return (
@@ -85,7 +94,11 @@ export function PhoneInput({
         value={nationalNumber}
         disabled={disabled}
         error={error}
-        onChange={(e) => onChange(toE164(dial, e.target.value))}
+        onChange={(e) =>
+          onChange(
+            toE164(dial, normalizeNational(countryCode, dial, e.target.value)),
+          )
+        }
       />
     </div>
   );

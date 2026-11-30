@@ -33,6 +33,7 @@ import { searchCountries } from "@/lib/country-search";
 import { cn } from "@/lib/utils/cn";
 import { useFormDraft } from "@/lib/drafts";
 import { SuggestionList } from "@/components/ui/suggestion-list";
+import { isValidE164 } from "@/lib/dial-codes";
 
 const TIME_SLOTS: { value: PickupTimeSlot; label: string }[] = [
   { value: "09:00-12:00", label: "9:00 AM - 12:00 PM" },
@@ -295,7 +296,7 @@ export default function AdminNewOrderPage() {
 
   async function createCustomer() {
     if (!newCustomer.name.trim()) return setNewCustomerError("Enter the customer's name.");
-    if (!/^\+[1-9]\d{7,14}$/.test(newCustomer.phone)) {
+    if (!isValidE164(newCustomer.phone)) {
       return setNewCustomerError("Enter a valid phone number.");
     }
     setNewCustomerError(null);

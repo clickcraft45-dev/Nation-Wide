@@ -29,6 +29,7 @@ import { OnlinePaymentsReview } from "@/components/payments/online-payments-revi
 import { UpiSettingsCard } from "@/components/payments/upi-settings-card";
 import { NativeSelect } from "@/components/ui/select";
 import { DateField } from "@/components/ui/date-field";
+import { compressImage } from "@/lib/utils/compress-image";
 import {
   describeOrderPayment,
   matchesMethod,
@@ -199,7 +200,7 @@ export default function AdminPaymentsPage() {
         // After the payment is saved and reported on its own: a failed upload should cost the
         // photo, not the payment that was just recorded.
         const form = new FormData();
-        form.append("file", details.proofFile);
+        form.append("file", await compressImage(details.proofFile));
         try {
           await apiClient.postForm(`/admin/orders/${id}/payment-proof`, form);
         } catch (err) {

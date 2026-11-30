@@ -5,6 +5,7 @@ import { StorageService } from '../../database/storage.service';
 import { categoryLabel } from './expense.mapper';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { QueryExpensesDto } from './dto/query-expenses.dto';
+import { compressUpload } from './receipt-upload';
 
 // The name as well as the address: "Sujith" is who a super admin is looking for when they ask
 // who filed a payment, and an email is only a proxy for it.
@@ -33,10 +34,12 @@ export class ExpensesService {
    */
   async attachReceipt(
     id: string,
-    file: { buffer: Buffer; mimetype: string; originalname: string },
+    upload: { buffer: Buffer; mimetype: string; originalname: string },
   ) {
     const expense = await this.prisma.expense.findUnique({ where: { id } });
     if (!expense) throw new NotFoundException('Expense not found');
+
+    const file = await compressUpload(upload);
 
     const extension = file.originalname.split('.').pop()?.toLowerCase();
     const key = `expenses/${id}/receipt-${Date.now()}${extension ? `.${extension}` : ''}`;

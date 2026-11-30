@@ -54,3 +54,24 @@ describe('customInvoiceTotal', () => {
     expect(customInvoiceTotal([])).toBe(0);
   });
 });
+
+describe('named charge columns', () => {
+  it('adds the offices own columns (US Inbound Fee) to the row total', () => {
+    expect(
+      customInvoiceLineTotal({
+        amount: 16055,
+        fsc: 5043.1,
+        extras: [213],
+      }),
+    ).toBe(21311.1);
+  });
+
+  it('adds up the whole freight bill the way the original did', () => {
+    const rows: CustomInvoiceLineDto[] = [
+      { amount: 16055, fsc: 5043.1, extras: [213] },
+      { amount: 10974, fsc: 3468, extras: [213] },
+      { amount: 3445, otherCharges: 265, fsc: 1216.1, extras: [213] },
+    ];
+    expect(customInvoiceTotal(rows)).toBe(21311.1 + 14655 + 5139.1);
+  });
+});

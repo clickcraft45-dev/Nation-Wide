@@ -61,7 +61,6 @@ export class XpresionShippingProviderAdapter implements ShippingProvider {
         UserID: account.userId,
         Password: account.password,
         AWBNo: awb,
-        Type: 'A',
       },
       timeoutMs,
     );

@@ -215,32 +215,53 @@ export class TrackingService {
     // Our own numbers (NW-...) and order uuids never reach a carrier; only AWB-shaped input does.
     if (!/^[A-Za-z0-9]{6,20}$/.test(awb) || /^NW/i.test(awb)) throw notFound;
 
-    const provider = await this.prisma.shippingProvider.findFirst({
-      where: { adapterClass: 'ICLShippingProviderAdapter', isActive: true },
-    });
-    if (!provider) throw notFound;
+    // Every reseller with a live tracking feed: ICL, and World First, Atlantic and United
+    // Express (the Xpresion adapters). Manual and stub rows never answer, so they are skipped.
+    const candidates = (
+      await this.prisma.shippingProvider.findMany({
+        where: { isActive: true },
+        orderBy: { createdAt: 'asc' },
+      })
+    ).filter(
+      (p) =>
+        p.adapterClass === 'ICLShippingProviderAdapter' ||
+        p.adapterClass.startsWith('XpresionShippingProviderAdapter:'),
+    );
+    if (candidates.length === 0) throw notFound;
 
     const cacheKey = this.cacheKeyFor(`AWB:${awb.toUpperCase()}`);
     const cached = await this.redis.cacheGet(cacheKey);
     if (cached) return JSON.parse(cached) as TrackingResultDto;
 
-    let events: NormalizedTrackingEvent[];
-    try {
-      const adapter = this.providerRegistry.resolve(provider.adapterClass);
-      ({ events } = await this.withTimeout(
-        adapter.trackShipment(awb),
-        this.configService.get<number>('TRACKING_PROVIDER_TIMEOUT_MS') ??
-          DEFAULT_PROVIDER_TIMEOUT_MS,
-      ));
-    } catch (error) {
-      // ICL answers an unknown AWB with an error body, which is indistinguishable here from an
-      // outage; either way the honest answer for an unlinked number is "not found".
-      this.logger.warn(
-        `Unlinked AWB lookup failed for ${awb}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      throw notFound;
-    }
-    if (events.length === 0) throw notFound;
+    // Ask them all at once: an AWB belongs to one reseller and the rest answer "unknown AWB",
+    // which is indistinguishable from an outage here. The first (in provider order) with scans wins.
+    const timeoutMs =
+      this.configService.get<number>('TRACKING_PROVIDER_TIMEOUT_MS') ??
+      DEFAULT_PROVIDER_TIMEOUT_MS;
+    const answers = await Promise.allSettled(
+      candidates.map((candidate) =>
+        this.withTimeout(
+          this.providerRegistry
+            .resolve(candidate.adapterClass)
+            .trackShipment(awb),
+          timeoutMs,
+        ),
+      ),
+    );
+    let provider: (typeof candidates)[number] | null = null;
+    let events: NormalizedTrackingEvent[] = [];
+    answers.forEach((answer, index) => {
+      if (answer.status === 'rejected') {
+        this.logger.warn(
+          `Unlinked AWB lookup of ${awb} with ${candidates[index].code} failed: ${answer.reason instanceof Error ? answer.reason.message : String(answer.reason)}`,
+        );
+      } else if (!provider && answer.value.events.length > 0) {
+        provider = candidates[index];
+        events = answer.value.events;
+      }
+    });
+    if (!provider) throw notFound;
+    const found: (typeof candidates)[number] = provider;
 
     const statuses = await this.prisma.trackingStatus.findMany();
     const labelByCode = new Map(statuses.map((s) => [s.code, s.displayLabel]));
@@ -254,10 +275,10 @@ export class TrackingService {
         consigneePhone: null,
         items: [],
         carrier: {
-          code: provider.code,
-          name: provider.name,
+          code: found.code,
+          name: found.name,
           trackingNumber: awb,
-          trackingUrl: carrierTrackingUrl(provider.code, awb),
+          trackingUrl: carrierTrackingUrl(found.code, awb),
           ...NO_FORWARDING,
         },
       },

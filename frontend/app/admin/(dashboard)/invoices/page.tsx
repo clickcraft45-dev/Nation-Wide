@@ -10,10 +10,12 @@ import type {
   InvoiceBatchResultDto,
   InvoiceDto,
   InvoiceListDto,
+  InvoiceScheduleColumnKey,
 } from "@nationwide/shared-types";
 import { apiClient, ApiError, errorMessage, fieldErrors } from "@/lib/api-client";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import {
+  ALL_SCHEDULE_COLUMNS,
   CustomInvoiceLines,
   customInvoiceLinesTotal,
   toCustomInvoiceLine,
@@ -87,6 +89,7 @@ export default function AdminInvoicesPage() {
   // The freight schedule, when this invoice is billed from a shipment list rather than a single
   // figure. Empty means the simple one-amount form, exactly as before.
   const [customLines, setCustomLines] = useState<CustomInvoiceLineForm[]>([]);
+  const [scheduleColumns, setScheduleColumns] = useState<InvoiceScheduleColumnKey[]>(ALL_SCHEDULE_COLUMNS);
   // The server's rejection, split per field, so it lands under the input that caused it instead
   // of arriving as one red paragraph listing every broken rule at once.
   const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
@@ -273,12 +276,15 @@ export default function AdminInvoicesPage() {
         lines: hasLines ? customLines.map(toCustomInvoiceLine) : undefined,
         boxes: customBoxes.length > 0 ? toBoxesPayload(customBoxes) : undefined,
         placeOfSupplyState: customPlaceOfSupply.trim() || undefined,
+        // Which columns of the schedule print: all of them unless some were switched off.
+        shipment: hasLines && scheduleColumns.length < ALL_SCHEDULE_COLUMNS.length ? { scheduleColumns } : undefined,
       });
       showToast({ variant: "success", title: `Issued ${invoice.invoiceNumber}` });
       setCustomAmount("");
       setCustomDescription("");
       setCustomPlaceOfSupply("");
       setCustomLines([]);
+      setScheduleColumns(ALL_SCHEDULE_COLUMNS);
       setCustomBoxes([]);
       setCustomErrors({});
       load();
@@ -526,7 +532,12 @@ export default function AdminInvoicesPage() {
             <span className="text-xs font-medium text-muted-foreground">
               Shipment schedule (optional)
             </span>
-            <CustomInvoiceLines rows={customLines} onChange={setCustomLines} />
+            <CustomInvoiceLines
+              rows={customLines}
+              onChange={setCustomLines}
+              columns={scheduleColumns}
+              onColumnsChange={setScheduleColumns}
+            />
             {customErrors.lines && (
               <span className="block text-xs text-destructive">{customErrors.lines}</span>
             )}

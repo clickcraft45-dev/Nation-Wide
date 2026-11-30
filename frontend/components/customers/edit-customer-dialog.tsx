@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidE164 } from "@/lib/dial-codes";
 
 export function EditCustomerDialog({
   trigger,
@@ -34,11 +35,11 @@ export function EditCustomerDialog({
       setError("Name is required.");
       return;
     }
-    if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+    if (!isValidE164(phone)) {
       setError("Phone must be in E.164 format, e.g. +919876543210.");
       return;
     }
-    if (alternatePhone && !/^\+[1-9]\d{7,14}$/.test(alternatePhone)) {
+    if (alternatePhone && !isValidE164(alternatePhone)) {
       setError("Alternate phone must be in E.164 format, e.g. +919876543210.");
       return;
     }

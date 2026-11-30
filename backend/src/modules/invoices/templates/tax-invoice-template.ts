@@ -5,6 +5,7 @@ import {
   customInvoiceLineTotal,
   type CustomInvoiceLineDto,
   type CustomsInvoiceBoxDto,
+  type InvoiceScheduleColumnKey,
 } from '@nationwide/shared-types';
 import {
   brandAsset,
@@ -65,6 +66,19 @@ export interface InvoiceExtras {
   consignor?: InvoiceConsignor | null;
   /** Origin, carrier, service, terms: printed in that second row. */
   shipmentDetails?: { label: string; value: string }[];
+  /** The shipment-table columns to print; missing means all. */
+  scheduleColumns?: InvoiceScheduleColumnKey[] | null;
+  /** FREIGHT_BILL renders the landscape shipment-list layout (see freight-bill-template.ts). */
+  layout?: 'STANDARD' | 'FREIGHT_BILL';
+  hsnCode?: string | null;
+  billingPeriod?: { from: string | null; to: string | null } | null;
+  bank?: {
+    name: string | null;
+    ifsc: string | null;
+    accountNo: string | null;
+  } | null;
+  /** Names of the extra charge columns, in the order of each line's `extras`. */
+  extraColumns?: string[];
 }
 
 /**
@@ -189,7 +203,7 @@ export function websiteHost(value: string): string {
   }
 }
 
-function brandColor(value: string | null | undefined): string {
+export function brandColor(value: string | null | undefined): string {
   return value && /^#[0-9a-f]{6}$/i.test(value) ? value : BRAND_FALLBACK;
 }
 
@@ -215,11 +229,11 @@ export function ensureFontRegistered(
 }
 
 // en-IN grouping (₹1,23,456.00) is how every Indian reader parses an amount at a glance.
-function money(value: number): string {
+export function money(value: number): string {
   return `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function formatDate(date: Date): string {
+export function formatDate(date: Date): string {
   // dd-MMM-yyyy — unambiguous across the dd/mm vs mm/dd divide, which matters on a document
   // that may be read by a foreign customer or a tax officer.
   return new Intl.DateTimeFormat('en-IN', {
@@ -466,8 +480,11 @@ export async function renderTaxInvoice(
     .filter((box) => box.items.length > 0 || box.weightKg > 0);
   const summary = contentsSummary(contentBoxes);
   const consignee = extras.consignee ?? null;
-  const consignor = extras.consignor ?? null;
+  // The sender is not printed on the tax invoice: who is billed is the party that matters here.
   const shipmentDetails = extras.shipmentDetails ?? [];
+  // Typed on the GST invoice builder (it always carries origin and terms), as opposed to an
+  // order invoice, where the consignee sits beside "Billed to".
+  const builderLayout = shipmentDetails.length > 0;
   const consigneeBlock = (key: string) =>
     consignee
       ? h(View, { key, style: s.party }, [
@@ -495,28 +512,112 @@ export async function renderTaxInvoice(
       : null;
   // The shipment strip: shown whenever there is a consignee or boxes to count.
   const showShipmentStrip =
-    Boolean(consignee) || Boolean(consignor) || contentBoxes.length > 0;
+    Boolean(consignee) || builderLayout || contentBoxes.length > 0;
   const kg = (n: number) =>
     `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg`;
 
   const consolidatedLines = extras.lines ?? [];
   const scheduleLines = extras.customLines ?? [];
-  // Twelve columns on a portrait page: the widths are declared once here so the header row and
-  // the body rows cannot drift apart.
-  const schedW = {
-    sl: { width: '4%' },
-    awb: { width: '13%' },
-    date: { width: '11%' },
-    dest: { width: '12%' },
-    net: { width: '7%' },
-    svc: { width: '6%' },
-    kg: { width: '8%' },
-    amt: { width: '10%' },
-    gmr: { width: '10%' },
-    pss: { width: '6%' },
-    fsc: { width: '9%' },
-    tot: { flex: 1 },
-  } as const;
+  // The choosable columns of the shipment table. Widths are flex weights, so whichever columns
+  // are switched on share the page between them, and the header and the rows use the same style
+  // objects and cannot drift apart. "#" and "Total" are always printed.
+  const SCHEDULE_COLUMNS: {
+    key: string;
+    label: string;
+    flex: number;
+    right?: boolean;
+    cell: (line: CustomInvoiceLineDto) => string;
+  }[] = [
+    {
+      key: 'awb',
+      label: 'AWB No.',
+      flex: 2.2,
+      cell: (l) => l.awbNumber ?? '—',
+    },
+    {
+      key: 'date',
+      label: 'Date',
+      flex: 1.6,
+      cell: (l) => (l.supplyDate ? formatDate(new Date(l.supplyDate)) : '—'),
+    },
+    {
+      key: 'destination',
+      label: 'Destination',
+      flex: 1.8,
+      cell: (l) => l.destination ?? '—',
+    },
+    {
+      key: 'pieces',
+      label: 'Pcs',
+      flex: 0.7,
+      right: true,
+      cell: (l) =>
+        l.pieces === null || l.pieces === undefined ? '—' : String(l.pieces),
+    },
+    {
+      key: 'network',
+      label: 'Network',
+      flex: 1.1,
+      cell: (l) => l.network ?? '—',
+    },
+    { key: 'service', label: 'D/S', flex: 0.9, cell: (l) => l.service ?? '—' },
+    {
+      key: 'weight',
+      label: 'Wt (kg)',
+      flex: 1.1,
+      right: true,
+      cell: (l) =>
+        l.weightKg === null || l.weightKg === undefined
+          ? '—'
+          : l.weightKg.toFixed(2),
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      flex: 1.5,
+      right: true,
+      cell: (l) => money(l.amount),
+    },
+    {
+      key: 'customsDuty',
+      label: 'Customs Duty',
+      flex: 1.6,
+      right: true,
+      cell: (l) => money(l.otherCharges ?? 0),
+    },
+    {
+      key: 'pss',
+      label: 'PSS',
+      flex: 1.1,
+      right: true,
+      cell: (l) => money(l.pss ?? 0),
+    },
+    {
+      key: 'fsc',
+      label: 'FSC',
+      flex: 1.1,
+      right: true,
+      cell: (l) => money(l.fsc ?? 0),
+    },
+  ];
+  // Charge columns the office named ("US Inbound Fee") are always printed.
+  const extraColumns = (extras.extraColumns ?? []).map((label, i) => ({
+    key: `extra${i}`,
+    label,
+    flex: 1.5,
+    right: true,
+    cell: (l: CustomInvoiceLineDto) => money(l.extras?.[i] ?? 0),
+  }));
+  const shownColumns = [
+    ...(extras.scheduleColumns?.length
+      ? SCHEDULE_COLUMNS.filter((c) =>
+          extras.scheduleColumns!.includes(c.key as InvoiceScheduleColumnKey),
+        )
+      : SCHEDULE_COLUMNS),
+    ...extraColumns,
+  ];
+  const schedSl = { width: '5%' } as const;
+  const schedTotal = { flex: 1.6 } as const;
   // Printed with the invoice details so the document says up front what period it settles —
   // without it a consolidated bill is a list of amounts with no stated scope.
   const periodLabel =
@@ -665,7 +766,7 @@ export async function renderTaxInvoice(
             `GSTIN ${invoice.recipientGstin ?? 'Unregistered (B2C)'}`,
           ),
         ]),
-        consignee && !consignor
+        consignee && !builderLayout
           ? consigneeBlock('ship')
           : h(View, { key: 'rc', style: s.party }, [
               h(Text, { key: 'label', style: s.label }, 'Supply details'),
@@ -688,40 +789,9 @@ export async function renderTaxInvoice(
             ]),
       ]),
 
-      // --- Consignor, consignee and how it travels (GST invoice builder) ---
-      consignor
+      // --- Consignee and how it travels (GST invoice builder) ---
+      builderLayout
         ? h(View, { key: 'shipParties', style: s.parties }, [
-            h(View, { key: 'from', style: s.party }, [
-              h(
-                Text,
-                { key: 'label', style: s.label },
-                'Consignor (ship from)',
-              ),
-              h(Text, { key: 'n', style: s.partyName }, consignor.name),
-              consignor.legalName
-                ? h(
-                    Text,
-                    { key: 'ln', style: s.muted },
-                    `Legal name: ${consignor.legalName}`,
-                  )
-                : null,
-              ...consignor.addressLines.map((line, i) =>
-                h(Text, { key: `a${i}`, style: s.muted }, line),
-              ),
-              consignor.phone
-                ? h(
-                    Text,
-                    { key: 'p', style: s.muted },
-                    `Tel: ${consignor.phone}`,
-                  )
-                : null,
-              consignor.email
-                ? h(Text, { key: 'em', style: s.muted }, consignor.email)
-                : null,
-              consignor.idLine
-                ? h(Text, { key: 'id', style: s.muted }, consignor.idLine)
-                : null,
-            ]),
             consigneeBlock('to') ?? h(View, { key: 'to', style: s.party }, []),
             h(View, { key: 'how', style: s.party }, [
               h(Text, { key: 'label', style: s.label }, 'Shipment'),
@@ -812,32 +882,24 @@ export async function renderTaxInvoice(
         ? h(View, { key: 'sched', style: { marginTop: 18 } }, [
             h(Text, { key: 'h', style: s.sectionTitle }, 'Shipment schedule'),
             h(View, { key: 'head', style: s.headRow }, [
-              h(Text, { key: 'n', style: [s.sth, schedW.sl] }, '#'),
-              h(Text, { key: 'a', style: [s.sth, schedW.awb] }, 'AWB No.'),
-              h(Text, { key: 'd', style: [s.sth, schedW.date] }, 'Date'),
-              h(Text, { key: 'x', style: [s.sth, schedW.dest] }, 'Destination'),
-              h(Text, { key: 'w', style: [s.sth, schedW.net] }, 'Network'),
-              h(Text, { key: 'v', style: [s.sth, schedW.svc] }, 'D/S'),
-              h(
-                Text,
-                { key: 'k', style: [s.sth, s.right, schedW.kg] },
-                'Wt (kg)',
+              h(Text, { key: 'n', style: [s.sth, schedSl] }, '#'),
+              ...shownColumns.map((column) =>
+                h(
+                  Text,
+                  {
+                    key: column.key,
+                    style: [
+                      s.sth,
+                      ...(column.right ? [s.right] : []),
+                      { flex: column.flex },
+                    ],
+                  },
+                  column.label,
+                ),
               ),
               h(
                 Text,
-                { key: 'm', style: [s.sth, s.right, schedW.amt] },
-                'Amount',
-              ),
-              h(
-                Text,
-                { key: 'g', style: [s.sth, s.right, schedW.gmr] },
-                'GMR/Comm',
-              ),
-              h(Text, { key: 'p', style: [s.sth, s.right, schedW.pss] }, 'PSS'),
-              h(Text, { key: 'f', style: [s.sth, s.right, schedW.fsc] }, 'FSC'),
-              h(
-                Text,
-                { key: 't', style: [s.sth, s.right, schedW.tot] },
+                { key: 't', style: [s.sth, s.right, schedTotal] },
                 'Total',
               ),
             ]),
@@ -848,66 +910,26 @@ export async function renderTaxInvoice(
                 [
                   h(
                     Text,
-                    { key: 'n', style: [s.std, schedW.sl, s.muted] },
+                    { key: 'n', style: [s.std, schedSl, s.muted] },
                     String(i + 1),
                   ),
-                  h(
-                    Text,
-                    { key: 'a', style: [s.std, schedW.awb] },
-                    line.awbNumber ?? '—',
+                  ...shownColumns.map((column) =>
+                    h(
+                      Text,
+                      {
+                        key: column.key,
+                        style: [
+                          s.std,
+                          ...(column.right ? [s.right] : []),
+                          { flex: column.flex },
+                        ],
+                      },
+                      column.cell(line),
+                    ),
                   ),
                   h(
                     Text,
-                    { key: 'd', style: [s.std, schedW.date] },
-                    line.supplyDate
-                      ? formatDate(new Date(line.supplyDate))
-                      : '—',
-                  ),
-                  h(
-                    Text,
-                    { key: 'x', style: [s.std, schedW.dest] },
-                    line.destination ?? '—',
-                  ),
-                  h(
-                    Text,
-                    { key: 'w', style: [s.std, schedW.net] },
-                    line.network ?? '—',
-                  ),
-                  h(
-                    Text,
-                    { key: 'v', style: [s.std, schedW.svc] },
-                    line.service ?? '—',
-                  ),
-                  h(
-                    Text,
-                    { key: 'k', style: [s.std, s.right, schedW.kg] },
-                    line.weightKg === null || line.weightKg === undefined
-                      ? '—'
-                      : line.weightKg.toFixed(2),
-                  ),
-                  h(
-                    Text,
-                    { key: 'm', style: [s.std, s.right, schedW.amt] },
-                    money(line.amount),
-                  ),
-                  h(
-                    Text,
-                    { key: 'g', style: [s.std, s.right, schedW.gmr] },
-                    money(line.otherCharges ?? 0),
-                  ),
-                  h(
-                    Text,
-                    { key: 'p', style: [s.std, s.right, schedW.pss] },
-                    money(line.pss ?? 0),
-                  ),
-                  h(
-                    Text,
-                    { key: 'f', style: [s.std, s.right, schedW.fsc] },
-                    money(line.fsc ?? 0),
-                  ),
-                  h(
-                    Text,
-                    { key: 't', style: [s.std, s.right, schedW.tot, s.strong] },
+                    { key: 't', style: [s.std, s.right, schedTotal, s.strong] },
                     money(customInvoiceLineTotal(line)),
                   ),
                 ],

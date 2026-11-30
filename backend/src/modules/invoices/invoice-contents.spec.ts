@@ -1,4 +1,6 @@
 import {
+  cleanShipment,
+  shipmentExtras,
   cleanCustomBoxes,
   contentsSummary,
   invoiceConsignee,
@@ -128,5 +130,32 @@ describe('contentsSummary', () => {
         },
       ]),
     ).toEqual({ boxes: 2, items: 12, actualWeightKg: 31.2 });
+  });
+});
+
+describe('freight bill details', () => {
+  it('keeps the template, HSN, period, bank and named columns, and drops blanks', () => {
+    const cleaned = cleanShipment({
+      layout: 'FREIGHT_BILL',
+      hsnCode: ' 9968 ',
+      billingPeriod: { from: '2025-08-26', to: '' },
+      bank: { name: 'HDFC Bank Ltd', ifsc: '', accountNo: ' 59239959191749 ' },
+      extraColumns: ['US Inbound Fee', '  ', 'Handling'],
+    });
+    const extras = shipmentExtras(cleaned);
+    expect(extras.layout).toBe('FREIGHT_BILL');
+    expect(extras.hsnCode).toBe('9968');
+    expect(extras.billingPeriod).toEqual({ from: '2025-08-26', to: null });
+    expect(extras.bank).toEqual({
+      name: 'HDFC Bank Ltd',
+      ifsc: null,
+      accountNo: '59239959191749',
+    });
+    expect(extras.extraColumns).toEqual(['US Inbound Fee', 'Handling']);
+  });
+
+  it('is the standard layout unless asked otherwise', () => {
+    expect(shipmentExtras(null).layout).toBe('STANDARD');
+    expect(shipmentExtras(null).extraColumns).toEqual([]);
   });
 });

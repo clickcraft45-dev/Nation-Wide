@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../database/storage.service';
+import { compressUpload } from '../expenses/receipt-upload';
 
 /**
  * The photo that backs up a recorded payment: a UPI screenshot, a bank slip. The file goes to S3
@@ -16,7 +17,7 @@ export class OrderPaymentProofService {
 
   async attach(
     id: string,
-    file: { buffer: Buffer; mimetype: string; originalname: string },
+    upload: { buffer: Buffer; mimetype: string; originalname: string },
   ): Promise<void> {
     const order = await this.prisma.order.findUnique({
       where: { id },
@@ -24,6 +25,7 @@ export class OrderPaymentProofService {
     });
     if (!order) throw new NotFoundException('Order not found');
 
+    const file = await compressUpload(upload);
     const extension = file.originalname.split('.').pop()?.toLowerCase();
     const key = `orders/${id}/payment-proof-${Date.now()}${extension ? `.${extension}` : ''}`;
     await this.storage.put(key, file.buffer, file.mimetype);

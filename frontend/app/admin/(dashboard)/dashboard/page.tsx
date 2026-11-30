@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Truck,
   UserX,
+  Users,
 } from "lucide-react";
 import type {
   AnalyticsDto,
@@ -65,6 +66,8 @@ const REFRESH_MS = 60_000;
 
 interface Board {
   analytics: AnalyticsDto;
+  /** Today alone: its "previous" is yesterday, which is what the Today tiles compare against. */
+  today: AnalyticsDto;
   summary: DashboardSummaryDto;
   pickups: PickupRequestDto[];
   recent: OrderDto[];
@@ -89,13 +92,15 @@ export default function AdminDashboardHomePage() {
     async (quiet: boolean) => {
       if (!quiet) setIsLoading(true);
       try {
-        const [analytics, summary, pickups, recent] = await Promise.all([
+        const day = todayIso();
+        const [analytics, today, summary, pickups, recent] = await Promise.all([
           apiClient.get<AnalyticsDto>(`/admin/analytics?from=${from}&to=${to}`),
+          apiClient.get<AnalyticsDto>(`/admin/analytics?from=${day}&to=${day}`),
           apiClient.get<DashboardSummaryDto>("/admin/dashboard-summary"),
           apiClient.get<PickupRequestDto[]>("/admin/pickup-requests"),
           apiClient.get<OrderDto[]>("/orders?page=1&pageSize=6"),
         ]);
-        setBoard({ analytics, summary, pickups, recent });
+        setBoard({ analytics, today, summary, pickups, recent });
         setError(null);
         setUpdatedAt(new Date());
       } catch (err) {
@@ -119,6 +124,8 @@ export default function AdminDashboardHomePage() {
   }, [load]);
 
   const a = board?.analytics;
+  const todayNow = board?.today.current;
+  const yesterday = board?.today.previous;
   const cur = a?.current;
   const prev = a?.previous;
 
@@ -158,6 +165,10 @@ export default function AdminDashboardHomePage() {
     return counts;
   }, [pickups]);
   const unassigned = pickups.filter((p) => p.status === "PENDING_ASSIGNMENT").length;
+  const todayDate = todayIso();
+  const pickupsToday = pickups.filter((p) => p.pickupDate === todayDate);
+  const pickupsDoneToday = pickupsToday.filter((p) => p.status === "COMPLETED").length;
+  const pickupsDueToday = pickupsToday.filter((p) => OPEN_PICKUP.has(p.status)).length;
   const dayPickups = pickups.filter((p) => p.pickupDate === scheduleDay && OPEN_PICKUP.has(p.status));
   const dayUnassigned = dayPickups.filter((p) => p.status === "PENDING_ASSIGNMENT").length;
 
@@ -199,6 +210,61 @@ export default function AdminDashboardHomePage() {
           }}
         />
       </div>
+
+      <section aria-labelledby="today-heading" className="space-y-3">
+        <h2 id="today-heading" className="text-sm font-semibold text-foreground">
+          Today <span className="font-normal text-muted-foreground">· {formatIsoLong(todayDate)}</span>
+        </h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <KpiCard
+            title="Orders today"
+            value={todayNow?.orders ?? 0}
+            icon={Package}
+            href="/admin/orders"
+            isLoading={isLoading}
+            deltaPercent={todayNow && yesterday ? percentChange(todayNow.orders, yesterday.orders) : null}
+            deltaLabel="versus yesterday"
+            hint={todayNow?.cancelled ? `${todayNow.cancelled} cancelled` : undefined}
+          />
+          <KpiCard
+            title="Collected today"
+            value={inr(todayNow?.revenue ?? 0)}
+            icon={IndianRupee}
+            href="/admin/payments"
+            isLoading={isLoading}
+            deltaPercent={todayNow && yesterday ? percentChange(todayNow.revenue, yesterday.revenue) : null}
+            deltaLabel="versus yesterday"
+            hint={todayNow ? `${todayNow.paidOrders} payment${todayNow.paidOrders === 1 ? "" : "s"}` : undefined}
+          />
+          <KpiCard
+            title="Pickups today"
+            value={pickupsToday.length}
+            icon={Truck}
+            href="/admin/pickup-requests"
+            isLoading={isLoading}
+            hint={pickupsToday.length > 0 ? `${pickupsDoneToday} done, ${pickupsDueToday} still to do` : undefined}
+          />
+          <KpiCard
+            title="Quotes today"
+            value={todayNow?.quotes ?? 0}
+            icon={FileQuestion}
+            href="/admin/quotes"
+            isLoading={isLoading}
+            deltaPercent={todayNow && yesterday ? percentChange(todayNow.quotes, yesterday.quotes) : null}
+            deltaLabel="versus yesterday"
+            hint={todayNow && todayNow.quotes > 0 ? `${todayNow.convertedQuotes} booked` : undefined}
+          />
+          <KpiCard
+            title="New customers today"
+            value={todayNow?.newCustomers ?? 0}
+            icon={Users}
+            href="/admin/customers"
+            isLoading={isLoading}
+            deltaPercent={todayNow && yesterday ? percentChange(todayNow.newCustomers, yesterday.newCustomers) : null}
+            deltaLabel="versus yesterday"
+          />
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
