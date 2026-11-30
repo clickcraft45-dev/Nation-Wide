@@ -98,7 +98,9 @@ export function OrderStatusCard({
 
           {trackingNumber && (
             <Link
-              href={`/tracking?tracking=${encodeURIComponent(trackingNumber)}`}
+              // The public page, not /tracking: that one lives in the customer-only area and bounces
+              // admins, partners and business users away to their own dashboards.
+              href={`/track/${encodeURIComponent(trackingNumber)}`}
               // Copy the AWB on the way out so it can be pasted into the carrier's own site too.
               onClick={() => navigator.clipboard?.writeText(trackingNumber).catch(() => {})}
               className="mt-4 inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

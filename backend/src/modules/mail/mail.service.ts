@@ -12,6 +12,8 @@ export interface OutboundEmail {
   /** Plain-text alternative. Spam filters penalise HTML-only mail, so every send has one. */
   text: string;
   replyTo?: string;
+  /** Files sent with the message. Brevo caps the total at about 4 MB. */
+  attachments?: { name: string; content: Buffer }[];
 }
 
 /**
@@ -84,6 +86,14 @@ export class MailService {
           htmlContent: email.html,
           textContent: email.text,
           ...(email.replyTo ? { replyTo: { email: email.replyTo } } : {}),
+          ...(email.attachments?.length
+            ? {
+                attachment: email.attachments.map((file) => ({
+                  name: file.name,
+                  content: file.content.toString('base64'),
+                })),
+              }
+            : {}),
         }),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });

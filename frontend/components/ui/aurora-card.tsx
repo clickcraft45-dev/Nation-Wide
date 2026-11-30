@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { TEXT_LOGO } from "@/lib/constants/assets";
 import { Logo } from "@/components/brand/logo";
@@ -71,6 +71,27 @@ export function AuroraCard({
 }) {
   const t = AURORA_THEMES[theme];
 
+  // The NW number copies itself: it is our own reference, so there is nothing for the caller to
+  // decide. The tick clears after a moment, and the timer is dropped if the card goes away first.
+  const [referenceCopied, setReferenceCopied] = useState(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+  async function copyReference() {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setReferenceCopied(true);
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setReferenceCopied(false), 1500);
+    } catch {
+      // Clipboard blocked (an insecure page, say): the number is still on screen to select.
+    }
+  }
+
   return (
     <div
       className={cn(
@@ -115,7 +136,20 @@ export function AuroraCard({
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/60">
           {carrier}
         </p>
-        <p className="font-mono text-xs text-white/80">{reference}</p>
+        <button
+          type="button"
+          onClick={copyReference}
+          className="group inline-flex min-h-6 items-center gap-1.5 rounded-md font-mono text-xs text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:opacity-80"
+          aria-label={referenceCopied ? "Tracking ID copied" : `Copy tracking ID ${reference}`}
+          title="Click to copy"
+        >
+          {reference}
+          {referenceCopied ? (
+            <Check className="h-3.5 w-3.5 shrink-0 text-[#FFB600]" aria-hidden />
+          ) : (
+            <Copy className="h-3.5 w-3.5 shrink-0 text-white/50 group-hover:text-white" aria-hidden />
+          )}
+        </button>
         {status}
       </div>
 
