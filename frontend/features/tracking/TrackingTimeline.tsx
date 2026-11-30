@@ -4,7 +4,11 @@ import { TrackingStatusBadge } from "@/components/ui/status-badge";
 import { Timeline } from "@/components/ui/timeline";
 import { ProgressTimeline } from "@/components/ui/progress-timeline";
 import { deriveMilestones } from "@/lib/tracking-milestones";
-import { TrackingSummaryCard, type TrackingDetail } from "./TrackingSummaryCard";
+import { formatScanTime } from "@/lib/utils/format-date-time";
+import {
+  TrackingSummaryCard,
+  type TrackingDetail,
+} from "./TrackingSummaryCard";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("en-IN", {
@@ -34,7 +38,10 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
         <>
           {result.consigneeName}
           {result.consigneePhone && (
-            <span className="text-muted-foreground"> · {result.consigneePhone}</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · {result.consigneePhone}
+            </span>
           )}
         </>
       ) : (
@@ -55,7 +62,9 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
           >
             {result.carrier.name}
             <ExternalLink className="h-3 w-3" aria-hidden />
-            <span className="sr-only">(opens the carrier&rsquo;s tracking page)</span>
+            <span className="sr-only">
+              (opens the carrier&rsquo;s tracking page)
+            </span>
           </a>
         ) : (
           result.carrier.name
@@ -67,7 +76,9 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
     {
       label: "Carrier tracking number",
       value: result.carrier ? (
-        <span className="font-mono text-xs">{result.carrier.trackingNumber}</span>
+        <span className="font-mono text-xs">
+          {result.carrier.trackingNumber}
+        </span>
       ) : (
         "—"
       ),
@@ -91,16 +102,25 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
     { label: "Last location", value: newest?.location ?? "—" },
     {
       label: isDelivered ? "Delivered" : "Latest update",
-      value: newest ? formatDateTime(newest.eventTime) : "—",
+      value: newest
+        ? formatScanTime(newest.eventTime, newest.localClock, { year: true })
+        : "—",
     },
-    { label: "First scanned", value: oldest ? formatDateTime(oldest.eventTime) : "—" },
+    {
+      label: "First scanned",
+      value: oldest
+        ? formatScanTime(oldest.eventTime, oldest.localClock, { year: true })
+        : "—",
+    },
     {
       label: "Checkpoints",
       value: `${result.events.length} recorded`,
     },
     {
       label: "Synced with carrier",
-      value: result.lastUpdated ? formatDateTime(result.lastUpdated) : "Not synced yet",
+      value: result.lastUpdated
+        ? formatDateTime(result.lastUpdated)
+        : "Not synced yet",
     },
   ];
 
@@ -113,7 +133,9 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
       />
       {result.items.length > 0 && (
         <div className="glass rounded-2xl p-5 sm:p-6">
-          <h2 className="mb-4 text-sm font-semibold text-foreground">What&rsquo;s inside</h2>
+          <h2 className="mb-4 text-sm font-semibold text-foreground">
+            What&rsquo;s inside
+          </h2>
           <ul className="divide-y divide-border text-sm">
             {result.items.map((item, index) => (
               <li
@@ -123,10 +145,15 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
                 <span className="min-w-0 text-foreground">
                   {item.description}
                   {item.category && (
-                    <span className="text-muted-foreground"> · {item.category}</span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {item.category}
+                    </span>
                   )}
                 </span>
-                <span className="shrink-0 text-muted-foreground">&times;{item.quantity}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  &times;{item.quantity}
+                </span>
               </li>
             ))}
           </ul>
@@ -139,7 +166,9 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
         <ProgressTimeline
           milestones={deriveMilestones(result.events).map((milestone) => ({
             label: milestone.label,
-            timestamp: milestone.reachedAt ? formatDateTime(milestone.reachedAt) : null,
+            timestamp: milestone.reachedAt
+              ? formatScanTime(milestone.reachedAt, milestone.reachedLocalClock)
+              : null,
           }))}
         />
       </div>
@@ -150,10 +179,15 @@ export function TrackingTimeline({ result }: { result: TrackingResultDto }) {
         key={result.internalTrackingNumber}
         events={[...result.events].reverse().map((event) => ({
           label: event.displayLabel,
-          timestamp: formatDateTime(event.eventTime),
+          timestamp: formatScanTime(event.eventTime, event.localClock, {
+            year: true,
+          }),
           location: event.location,
         }))}
       />
+      <p className="text-xs text-muted-foreground">
+        Times are local to where each scan happened.
+      </p>
     </div>
   );
 }
@@ -183,7 +217,9 @@ export function ForwardingNumber({
     >
       {text}
       <ExternalLink className="h-3 w-3" aria-hidden />
-      <span className="sr-only">(opens {carrier ?? "the carrier"}&rsquo;s tracking page)</span>
+      <span className="sr-only">
+        (opens {carrier ?? "the carrier"}&rsquo;s tracking page)
+      </span>
     </a>
   ) : (
     <span>{text}</span>

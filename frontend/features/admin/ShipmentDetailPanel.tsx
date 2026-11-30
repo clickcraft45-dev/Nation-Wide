@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { TrackingStatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/page-state";
 import { Timeline } from "@/components/ui/timeline";
+import { formatScanTime } from "@/lib/utils/format-date-time";
 import { TrackingSummaryCard, type TrackingDetail } from "@/features/tracking/TrackingSummaryCard";
 
 function formatDateTime(iso: string): string {
@@ -15,6 +16,11 @@ function formatDateTime(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+// A carrier scan is shown as the carrier's own clock; only a staff override is a real instant.
+function scanTime(event: { eventTime: string; rawStatus: string }): string {
+  return formatScanTime(event.eventTime, event.rawStatus !== "MANUAL_OVERRIDE", { year: true });
 }
 
 export function ShipmentDetailPanel({ shipment }: { shipment: ShipmentAdminDetailDto }) {
@@ -53,11 +59,11 @@ export function ShipmentDetailPanel({ shipment }: { shipment: ShipmentAdminDetai
     { label: "Checkpoints", value: `${shipment.events.length} recorded` },
     {
       label: "First scanned",
-      value: oldest ? formatDateTime(oldest.eventTime) : "—",
+      value: oldest ? scanTime(oldest) : "—",
     },
     {
       label: "Latest event",
-      value: newest ? formatDateTime(newest.eventTime) : "—",
+      value: newest ? scanTime(newest) : "—",
     },
     {
       label: "Last synced with carrier",
@@ -105,7 +111,7 @@ export function ShipmentDetailPanel({ shipment }: { shipment: ShipmentAdminDetai
               key={shipment.internalTrackingNumber}
               events={[...shipment.events].reverse().map((event) => ({
                 label: event.canonicalStatusLabel,
-                timestamp: formatDateTime(event.eventTime),
+                timestamp: scanTime(event),
                 location: event.location,
                 detail: `raw: ${event.rawStatus}`,
               }))}

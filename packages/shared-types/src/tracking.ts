@@ -15,6 +15,12 @@ export interface TrackingEventDto {
   displayLabel: string;
   eventTime: string; // ISO 8601
   location: string | null;
+  /**
+   * True when the time is the wall clock where the scan happened (what carriers publish), stored
+   * as if it were UTC: show it as is, never convert it. False for a staff override, which is a
+   * real instant. Missing means a carrier scan.
+   */
+  localClock?: boolean;
 }
 
 /** The carrier actually moving the parcel, once an AWB has been mapped to the shipment. */

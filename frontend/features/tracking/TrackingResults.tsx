@@ -6,16 +6,8 @@ import type { TrackingBatchItemDto } from "@nationwide/shared-types";
 import { ErrorState } from "@/components/ui/page-state";
 import { TrackingStatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils/cn";
+import { formatScanTime } from "@/lib/utils/format-date-time";
 import { TrackingTimeline } from "./TrackingTimeline";
-
-function formatShort(iso: string): string {
-  return new Date(iso).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 /**
  * What a tracking search found. One number: its full timeline, as it always was. Several: one
@@ -72,7 +64,7 @@ export function TrackingResults({ items }: { items: TrackingBatchItemDto[] }) {
                       {[
                         result.carrier?.name,
                         newest?.location,
-                        newest ? formatShort(newest.eventTime) : null,
+                        newest ? formatScanTime(newest.eventTime, newest.localClock) : null,
                       ]
                         .filter(Boolean)
                         .join(" · ") || "No scans yet"}

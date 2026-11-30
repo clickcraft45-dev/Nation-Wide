@@ -268,6 +268,7 @@ export class TrackingService {
         displayLabel: labelByCode.get(event.status) ?? event.rawStatus,
         eventTime: event.eventTime.toISOString(),
         location: event.location,
+        localClock: true,
       })),
     );
     await this.cacheResult(cacheKey, dto);
@@ -444,6 +445,14 @@ export class TrackingService {
       where: { shipmentId },
       orderBy: { eventTime: 'desc' },
     });
+    await this.correctStoredStatuses(
+      shipmentId,
+      externalTrackingNumberId,
+      events,
+      statusIdByCode,
+      customerId,
+      internalTrackingNumber,
+    );
     const newEvents = latest
       ? events.filter((event) => event.eventTime > latest.eventTime)
       : events;
@@ -500,6 +509,84 @@ export class TrackingService {
     }
   }
 
+  /**
+   * Scans saved earlier under a status we have since learned to read properly. Only events
+   * newer than the latest are appended, so a scan once stored as "In Transit" would stay that
+   * way for good: "Proof of Delivery" was, which kept a delivered parcel on "Out for delivery".
+   * Matching on the same time and the same carrier wording, the stored scan takes the corrected
+   * status, and the shipment's current status follows (a late delivery is announced as usual).
+   */
+  private async correctStoredStatuses(
+    shipmentId: string,
+    externalTrackingNumberId: string,
+    events: NormalizedTrackingEvent[],
+    statusIdByCode: Map<string, string>,
+    customerId: string,
+    internalTrackingNumber: string,
+  ): Promise<void> {
+    const stored = await this.prisma.trackingEvent.findMany({
+      where: { shipmentId, externalTrackingNumberId },
+      select: {
+        id: true,
+        eventTime: true,
+        rawStatus: true,
+        canonicalStatusId: true,
+      },
+    });
+    const corrections: { id: string; canonicalStatusId: string }[] = [];
+    for (const event of events) {
+      const canonicalStatusId = statusIdByCode.get(event.status);
+      if (!canonicalStatusId) continue;
+      const match = stored.find(
+        (row) =>
+          row.eventTime.getTime() === event.eventTime.getTime() &&
+          row.rawStatus === event.rawStatus,
+      );
+      if (match && match.canonicalStatusId !== canonicalStatusId) {
+        corrections.push({ id: match.id, canonicalStatusId });
+      }
+    }
+    if (corrections.length === 0) return;
+
+    await this.prisma.$transaction(
+      corrections.map((fix) =>
+        this.prisma.trackingEvent.update({
+          where: { id: fix.id },
+          data: { canonicalStatusId: fix.canonicalStatusId },
+        }),
+      ),
+    );
+
+    const [shipment, newest] = await Promise.all([
+      this.prisma.shipment.findUniqueOrThrow({ where: { id: shipmentId } }),
+      this.prisma.trackingEvent.findFirst({
+        where: { shipmentId },
+        orderBy: { eventTime: 'desc' },
+        include: { canonicalStatus: true },
+      }),
+    ]);
+    if (!newest) return;
+    const status = newest.canonicalStatus.code as TrackingStatusCode;
+    if (shipment.currentStatus === status) return;
+
+    await this.prisma.shipment.update({
+      where: { id: shipmentId },
+      data: { currentStatus: status, lastSyncedAt: new Date() },
+    });
+    this.logger.log(
+      `Corrected ${internalTrackingNumber}: ${shipment.currentStatus ?? 'none'} -> ${status}`,
+    );
+    await this.notificationsService.enqueue(
+      customerId,
+      'WHATSAPP',
+      templateForTrackingStatus(status),
+      { trackingNumber: internalTrackingNumber },
+    );
+    if (status === 'DELIVERED') {
+      await this.reviews.requestFeedback(shipmentId);
+    }
+  }
+
   private async buildDtoFromDb(
     internalTrackingNumber: string,
     details: ShipmentDetails,
@@ -524,6 +611,8 @@ export class TrackingService {
         displayLabel: event.canonicalStatus.displayLabel,
         eventTime: event.eventTime.toISOString(),
         location: event.location,
+        // A staff override is a real moment in time; a carrier scan is the clock at its location.
+        localClock: event.rawStatus !== 'MANUAL_OVERRIDE',
       })),
     );
   }

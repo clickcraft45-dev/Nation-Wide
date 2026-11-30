@@ -16,6 +16,8 @@ interface DerivedMilestone {
   label: string;
   /** The event time that reached this milestone, or null if it has not been reached. */
   reachedAt: string | null;
+  /** False when that time is a real instant (a staff override) rather than the carrier's clock. */
+  reachedLocalClock?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ interface DerivedMilestone {
  */
 export function deriveMilestones(events: TrackingEventDto[]): DerivedMilestone[] {
   const firstTimeByStatus = new Map<string, string>();
+  const localClockByTime = new Map<string, boolean | undefined>();
   // Oldest first, so the first write for a status is its earliest occurrence.
   const chronological = [...events].sort(
     (a, b) => new Date(a.eventTime).getTime() - new Date(b.eventTime).getTime(),
@@ -38,6 +41,7 @@ export function deriveMilestones(events: TrackingEventDto[]): DerivedMilestone[]
   for (const event of chronological) {
     if (!firstTimeByStatus.has(event.status)) {
       firstTimeByStatus.set(event.status, event.eventTime);
+      localClockByTime.set(event.eventTime, event.localClock);
     }
   }
 
@@ -46,12 +50,16 @@ export function deriveMilestones(events: TrackingEventDto[]): DerivedMilestone[]
     -1,
   );
 
-  return MILESTONE_SEQUENCE.map((milestone, i) => ({
-    label: milestone.label,
-    reachedAt:
+  return MILESTONE_SEQUENCE.map((milestone, i) => {
+    const reachedAt =
       firstTimeByStatus.get(milestone.status) ??
-      (i < highestReached ? nextKnownTime(firstTimeByStatus, i) : null),
-  }));
+      (i < highestReached ? nextKnownTime(firstTimeByStatus, i) : null);
+    return {
+      label: milestone.label,
+      reachedAt,
+      reachedLocalClock: reachedAt ? localClockByTime.get(reachedAt) : undefined,
+    };
+  });
 }
 
 /** The time of the earliest later milestone that was actually scanned. */

@@ -552,6 +552,65 @@ describe('TrackingService', () => {
     expect(prisma.shipment.update).not.toHaveBeenCalled();
   });
 
+  it('corrects a stored scan that was read as In Transit and now reads as Delivered', async () => {
+    prisma.shipment.findUnique.mockResolvedValue({
+      ...baseShipment,
+      externalTrackingNumbers: [
+        {
+          id: 'ext-1',
+          providerId: 'provider-1',
+          externalTrackingNumber: '9221390838',
+        },
+      ],
+    });
+    const deliveredAt = new Date('2026-10-21T15:16:00.000Z');
+    (prisma.trackingEvent as unknown as Record<string, jest.Mock>).update =
+      jest.fn();
+    // The newest stored scan is the one saved before we could read "Proof of Delivery".
+    prisma.trackingEvent.findFirst
+      .mockResolvedValueOnce({ eventTime: deliveredAt })
+      .mockResolvedValueOnce({ canonicalStatus: { code: 'DELIVERED' } });
+    prisma.trackingEvent.findMany.mockResolvedValueOnce([
+      {
+        id: 'event-9',
+        eventTime: deliveredAt,
+        rawStatus: 'Proof of Delivery',
+        canonicalStatusId: 'status-in-transit',
+      },
+    ]);
+    prisma.shipment.findUniqueOrThrow.mockResolvedValue({
+      id: 'shipment-1',
+      currentStatus: 'IN_TRANSIT',
+      lastSyncedAt: null,
+    });
+    providerRegistry.resolve.mockReturnValue({
+      trackShipment: jest.fn().mockResolvedValue({
+        events: [
+          {
+            status: 'DELIVERED',
+            rawStatus: 'Proof of Delivery',
+            eventTime: deliveredAt,
+            location: 'Dunstable',
+          },
+        ],
+      }),
+    });
+
+    await service.getStatus('NW-1');
+
+    expect(prisma.trackingEvent.update).toHaveBeenCalledWith({
+      where: { id: 'event-9' },
+      data: { canonicalStatusId: 'status-delivered' },
+    });
+    expect(prisma.shipment.update).toHaveBeenCalledWith({
+      where: { id: 'shipment-1' },
+      data: expect.objectContaining({ currentStatus: 'DELIVERED' }) as object,
+    });
+    expect(notificationsService.enqueue).toHaveBeenCalled();
+    // Nothing is appended twice.
+    expect(prisma.trackingEvent.createMany).not.toHaveBeenCalled();
+  });
+
   it('falls back to last-known data when the provider call fails and prior data exists', async () => {
     prisma.shipment.findUnique.mockResolvedValue({
       ...baseShipment,

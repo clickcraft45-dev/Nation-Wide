@@ -111,6 +111,18 @@ const EXCEPTION_MARKERS = [
   'FAIL',
   'LOST',
   'DAMAGE',
+  // "Shipment not delivered", "Not delivered - business closed": the word delivered is in it,
+  // but the parcel is not.
+  'NOTDELIVER',
+];
+// What carriers print for the final scan when it does not begin with the word "Delivered":
+// "Proof of Delivery" (DHL), "Signed for by ...", "Shipment delivered", "Delivered to ...".
+const DELIVERED_MARKERS = [
+  'PROOFOFDELIVERY',
+  'SIGNEDFOR',
+  'SHIPMENTDELIVERED',
+  'DELIVEREDTO',
+  'DELIVEREDRECEIVEDBY',
 ];
 const OUT_FOR_DELIVERY_MARKERS = [
   'OUTFORDELIVER',
@@ -154,7 +166,11 @@ export function mapRawStatus(rawStatus: string): {
   if (EXCEPTION_MARKERS.some((marker) => normalized.includes(marker))) {
     return { status: 'EXCEPTION', matched: true };
   }
-  if (normalized.startsWith('DELIVERED')) {
+  if (
+    normalized.startsWith('DELIVERED') ||
+    normalized === 'POD' ||
+    DELIVERED_MARKERS.some((marker) => normalized.includes(marker))
+  ) {
     return { status: 'DELIVERED', matched: true };
   }
   if (OUT_FOR_DELIVERY_MARKERS.some((marker) => normalized.includes(marker))) {
@@ -319,6 +335,28 @@ export function parseXpresionTracking(
     body.Events && body.Events.length > 0
       ? eventsFromHistory(record, body.Events, warn, label)
       : eventsFromSummary(record, warn, label);
+  // The carrier's own headline says Delivered but no scan did (it words the last scan oddly, or
+  // leaves it out): trust the headline, at the delivery time it reports.
+  if (
+    mapRawStatus(record.Status ?? '').status === 'DELIVERED' &&
+    !events.some((event) => event.status === 'DELIVERED')
+  ) {
+    const lastTime = events.at(-1)?.eventTime.getTime() ?? 0;
+    const reported = parseXpresionDate(
+      record.DeliveryDate,
+      record.DeliveryTime,
+    );
+    events.push({
+      status: 'DELIVERED',
+      rawStatus: record.Status,
+      location: record.Destination ?? null,
+      // Never before the last scan, or the timeline would show it out of order.
+      eventTime:
+        reported && reported.getTime() >= lastTime
+          ? reported
+          : new Date(lastTime + 60_000),
+    });
+  }
   const forwardingNumber =
     record.VendorAWBNo1?.trim() || record.VendorAWBNo2?.trim() || null;
   return {

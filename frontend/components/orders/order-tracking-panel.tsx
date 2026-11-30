@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ShipmentSummaryDto, TrackingResultDto } from "@nationwide/shared-types";
+import type {
+  ShipmentSummaryDto,
+  TrackingResultDto,
+} from "@nationwide/shared-types";
 import { apiClient } from "@/lib/api-client";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { ProgressTimeline } from "@/components/ui/progress-timeline";
 import { Timeline } from "@/components/ui/timeline";
 import { Skeleton } from "@/components/ui/skeleton";
 import { deriveMilestones } from "@/lib/tracking-milestones";
+import { formatScanTime } from "@/lib/utils/format-date-time";
 import { OrderStatusCard } from "./order-status-card";
 
 /**
@@ -22,15 +26,25 @@ import { OrderStatusCard } from "./order-status-card";
  * than a stack of timelines, because two journeys drawn one above the other read as one journey
  * that went backwards.
  */
-export function OrderTrackingPanel({ shipments }: { shipments: ShipmentSummaryDto[] }) {
-  const [selectedId, setSelectedId] = useState<string | null>(shipments[0]?.id ?? null);
+export function OrderTrackingPanel({
+  shipments,
+}: {
+  shipments: ShipmentSummaryDto[];
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(
+    shipments[0]?.id ?? null,
+  );
   const [result, setResult] = useState<TrackingResultDto | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selected = shipments.find((s) => s.id === selectedId) ?? shipments[0] ?? null;
+  const selected =
+    shipments.find((s) => s.id === selectedId) ?? shipments[0] ?? null;
   // The carrier AWB once mapped — /tracking resolves it and pulls live scans from the carrier.
-  const trackingNumber = selected?.externalTrackingNumber ?? selected?.internalTrackingNumber ?? null;
+  const trackingNumber =
+    selected?.externalTrackingNumber ??
+    selected?.internalTrackingNumber ??
+    null;
 
   useEffect(() => {
     if (!trackingNumber) return;
@@ -82,7 +96,10 @@ export function OrderTrackingPanel({ shipments }: { shipments: ShipmentSummaryDt
 
   return (
     <div className="space-y-4">
-      <OrderStatusCard status={result?.currentStatus ?? null} trackingNumber={trackingNumber} />
+      <OrderStatusCard
+        status={result?.currentStatus ?? null}
+        trackingNumber={trackingNumber}
+      />
 
       {shipments.length > 1 && (
         <div className="flex flex-wrap gap-1.5">
@@ -115,33 +132,50 @@ export function OrderTrackingPanel({ shipments }: { shipments: ShipmentSummaryDt
             </div>
           )}
 
-          {!isLoading && error && <p className="text-sm text-muted-foreground">{error}</p>}
+          {!isLoading && error && (
+            <p className="text-sm text-muted-foreground">{error}</p>
+          )}
 
           {!isLoading && result && (
             <>
               <div>
-                <h3 className="mb-4 text-sm font-semibold text-foreground">Progress</h3>
+                <h3 className="mb-4 text-sm font-semibold text-foreground">
+                  Progress
+                </h3>
                 <ProgressTimeline
                   milestones={milestones.map((milestone) => ({
                     label: milestone.label,
-                    timestamp: milestone.reachedAt ? formatDateTime(milestone.reachedAt) : null,
+                    timestamp: milestone.reachedAt
+                      ? formatScanTime(
+                          milestone.reachedAt,
+                          milestone.reachedLocalClock,
+                        )
+                      : null,
                   }))}
                 />
               </div>
 
               {recentEvents.length > 0 && (
                 <div>
-                  <h3 className="mb-4 text-sm font-semibold text-foreground">Latest scans</h3>
+                  <h3 className="mb-4 text-sm font-semibold text-foreground">
+                    Latest scans
+                  </h3>
                   {/* Keyed on the tracking number so switching shipments replays the stagger
                       instead of leaving the previous shipment's rows in place. */}
                   <Timeline
                     key={result.internalTrackingNumber}
                     events={recentEvents.map((event) => ({
                       label: event.displayLabel,
-                      timestamp: formatDateTime(event.eventTime),
+                      timestamp: formatScanTime(
+                        event.eventTime,
+                        event.localClock,
+                      ),
                       location: event.location ?? undefined,
                     }))}
                   />
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Times are local to where each scan happened.
+                  </p>
                 </div>
               )}
             </>
@@ -150,13 +184,4 @@ export function OrderTrackingPanel({ shipments }: { shipments: ShipmentSummaryDt
       </Card>
     </div>
   );
-}
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 }
