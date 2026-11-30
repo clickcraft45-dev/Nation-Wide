@@ -81,6 +81,7 @@ async function bootstrap() {
     exposedHeaders: [
       'X-Rate-Card-Id',
       'X-Rate-Card-Version',
+      'X-Margin-Gap',
       'X-Total-Count',
       'X-Request-Id',
       // Without this every spreadsheet and PDF download falls back to a filename the client

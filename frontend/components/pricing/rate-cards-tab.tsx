@@ -33,6 +33,18 @@ interface SelectedCountry {
   transitTime: string;
 }
 
+/**
+ * "3/12" from the server: how many rates on the card carry no NationWide margin. The card itself
+ * says nothing about margin; this is only a heads-up for whoever is making it.
+ */
+function marginNoticeFrom(header: string | null): string | null {
+  const [without, total] = (header ?? "").split("/").map(Number);
+  if (!without || !total) return null;
+  return without === total
+    ? "No margin is set for this carrier, so every rate on this card is the carrier's cost. Set margins under Pricing, then generate again."
+    : `${without} of ${total} rates on this card have no margin set, so they show the carrier's cost. Check the carrier's margin bands.`;
+}
+
 export function RateCardsTab() {
   const [providers, setProviders] = useState<RateProviderDto[]>([]);
   const [availableCountries, setAvailableCountries] = useState<RateCardCountryOptionDto[]>([]);
@@ -48,6 +60,8 @@ export function RateCardsTab() {
 
   const [recent, setRecent] = useState<RateCardDocumentDto[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Shown after a card is made when some of its rates carry no margin (see marginNoticeFrom).
+  const [marginNotice, setMarginNotice] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -153,8 +167,9 @@ export function RateCardsTab() {
     setError(null);
     setIsPreviewing(true);
     try {
-      const { blob } = await apiClient.postBlob("/admin/rate-cards/preview", buildPayload());
+      const { blob, headers } = await apiClient.postBlob("/admin/rate-cards/preview", buildPayload());
       if (blob.size === 0) throw new ApiError(500, "Empty PDF body");
+      setMarginNotice(marginNoticeFrom(headers.get("X-Margin-Gap")));
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(URL.createObjectURL(blob));
     } catch (err) {
@@ -181,6 +196,7 @@ export function RateCardsTab() {
       const { blob, headers } = await apiClient.postBlob("/admin/rate-cards", buildPayload());
       const version = headers.get("X-Rate-Card-Version");
       if (blob.size === 0) throw new ApiError(500, "Empty PDF body");
+      setMarginNotice(marginNoticeFrom(headers.get("X-Margin-Gap")));
       downloadBlob(blob, `rate-card-v${version ?? ""}.pdf`);
       showToast({ variant: "success", title: `Rate card generated (v${version})` });
       loadRecent();
@@ -307,6 +323,11 @@ export function RateCardsTab() {
         </div>
 
         {error && <FieldError>{error}</FieldError>}
+        {marginNotice && (
+          <p role="status" className="text-sm text-warning">
+            {marginNotice}
+          </p>
+        )}
 
         <div className="flex flex-col gap-2 pt-2 sm:flex-row">
           <Button className="flex-1" variant="secondary" onClick={handlePreview} isLoading={isPreviewing}>

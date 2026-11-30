@@ -9,6 +9,7 @@ import { CompanySettingsService } from './company-settings.service';
 import { toCompanySettingsDto } from './company-settings.mapper';
 import {
   PricingEngineService,
+  rateCardShipmentType,
   type ComputedRateOption,
 } from '../pricing/pricing-engine.service';
 
@@ -56,6 +57,11 @@ export interface RateCardData {
   // prices[countryIndex][rowIndex] — aligned to `countries`/`weightRows` above, deliberately not
   // keyed by a floating-point weight to avoid stringly-keyed float lookups.
   prices: (number | null)[][];
+  /**
+   * How many priced cells carry no NationWide margin at all: those show the carrier's own cost
+   * plus fuel and GST. Never printed on the card; it is only here so the admin can be told.
+   */
+  marginGap?: { withoutMargin: number; total: number };
   companySettings: ReturnType<typeof toCompanySettingsDto>;
   // Raw storage-relative path (e.g. "logos/<uuid>.png"), separate from companySettings.logoUrl —
   // the PDF renderer needs a real file it can read off disk into a Buffer (see
@@ -125,12 +131,17 @@ export class RateCardDataService {
       {
         weightRows: RateCardWeightRow[];
         priceByWeightKg: Map<number, number | null>;
+        withoutMargin: Set<number>;
       }
     >();
 
     for (const zoneId of zoneIds) {
       const rateCard = await this.prisma.rateCard.findFirst({
-        where: { zoneId, shipmentType: input.shipmentType },
+        // The same mapping real quotes use (a PARCEL is priced from the PACKAGE rate card).
+        where: {
+          zoneId,
+          shipmentType: rateCardShipmentType(input.shipmentType),
+        },
         include: { weightSlabs: { where: { isActive: true } } },
       });
       const weightRows = this.buildWeightRows(rateCard?.weightSlabs ?? []);
@@ -139,6 +150,7 @@ export class RateCardDataService {
       )!;
 
       const priceByWeightKg = new Map<number, number | null>();
+      const withoutMargin = new Set<number>();
       for (const row of weightRows) {
         const options = await this.pricingEngine.computeQuotesForRequest({
           destinationCountryName: representativeCountry.name,
@@ -149,8 +161,10 @@ export class RateCardDataService {
           (o: ComputedRateOption) => o.rateProviderId === provider.id,
         );
         priceByWeightKg.set(row.weightKg, option ? option.finalPrice : null);
+        if (option && !(option.nationwideCut > 0))
+          withoutMargin.add(row.weightKg);
       }
-      pricingByZone.set(zoneId, { weightRows, priceByWeightKg });
+      pricingByZone.set(zoneId, { weightRows, priceByWeightKg, withoutMargin });
     }
 
     // Union of every distinct weight row across all involved zones, sorted ascending — a country
@@ -166,6 +180,17 @@ export class RateCardDataService {
         (row) => zonePricing.priceByWeightKg.get(row.weightKg) ?? null,
       );
     });
+
+    let total = 0;
+    let withoutMargin = 0;
+    for (const country of resolvedCountries) {
+      const zonePricing = pricingByZone.get(country.zoneId)!;
+      for (const row of weightRows) {
+        if (zonePricing.priceByWeightKg.get(row.weightKg) == null) continue;
+        total += 1;
+        if (zonePricing.withoutMargin.has(row.weightKg)) withoutMargin += 1;
+      }
+    }
 
     const rawSettings = await this.companySettingsService.get();
     const companySettings = toCompanySettingsDto(rawSettings);
@@ -183,6 +208,7 @@ export class RateCardDataService {
       })),
       weightRows,
       prices,
+      marginGap: { withoutMargin, total },
       companySettings,
       logoPath: rawSettings.logoPath,
     };

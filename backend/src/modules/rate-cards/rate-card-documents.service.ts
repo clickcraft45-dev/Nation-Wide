@@ -4,7 +4,10 @@ import type { Prisma } from '@prisma/client';
 import type { RateCardDocumentDto } from '@nationwide/shared-types';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../database/storage.service';
-import { RateCardDataService } from './rate-card-data.service';
+import {
+  RateCardDataService,
+  type RateCardData,
+} from './rate-card-data.service';
 import { RateCardPdfService } from './rate-card-pdf.service';
 import { GenerateRateCardDto } from './dto/generate-rate-card.dto';
 import { QueryRateCardDocumentsDto } from './dto/query-rate-card-documents.dto';
@@ -24,19 +27,25 @@ export class RateCardDocumentsService {
   ) {}
 
   // No DB write — lets the admin iterate on country/date selections without cluttering history.
-  async preview(dto: GenerateRateCardDto): Promise<Buffer> {
+  async preview(
+    dto: GenerateRateCardDto,
+    // Lets the caller see what was priced (the margin gap) without changing what is returned.
+    onData?: (data: RateCardData) => void,
+  ): Promise<Buffer> {
     const data = await this.rateCardDataService.build({
       rateProviderId: dto.rateProviderId,
       shipmentType: dto.shipmentType,
       countries: dto.countries,
       effectiveDate: dto.effectiveDate,
     });
+    onData?.(data);
     return this.rateCardPdfService.render(data, dto.templateKey ?? 'CLASSIC');
   }
 
   async generate(
     dto: GenerateRateCardDto,
     actorId: string,
+    onData?: (data: RateCardData) => void,
   ): Promise<{ document: RateCardDocumentDto; pdf: Buffer }> {
     const data = await this.rateCardDataService.build({
       rateProviderId: dto.rateProviderId,
@@ -44,6 +53,7 @@ export class RateCardDocumentsService {
       countries: dto.countries,
       effectiveDate: dto.effectiveDate,
     });
+    onData?.(data);
     const templateKey = dto.templateKey ?? 'CLASSIC';
     const pdf = await this.rateCardPdfService.render(data, templateKey);
 

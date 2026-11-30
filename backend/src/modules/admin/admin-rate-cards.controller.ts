@@ -22,9 +22,20 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { JwtPayload } from '../auth/types/jwt-payload.type';
 import { RateCardDocumentsService } from '../rate-cards/rate-card-documents.service';
-import { RateCardDataService } from '../rate-cards/rate-card-data.service';
+import {
+  RateCardDataService,
+  type RateCardData,
+} from '../rate-cards/rate-card-data.service';
 import { GenerateRateCardDto } from '../rate-cards/dto/generate-rate-card.dto';
 import { QueryRateCardDocumentsDto } from '../rate-cards/dto/query-rate-card-documents.dto';
+
+/** "3/12": how many priced rates carry no margin. Only sent when there are some. */
+function marginGapHeader(data?: RateCardData): Record<string, string> {
+  const gap = data?.marginGap;
+  return gap && gap.withoutMargin > 0
+    ? { 'X-Margin-Gap': `${gap.withoutMargin}/${gap.total}` }
+    : {};
+}
 
 function downloadFilename(doc: { rateProviderName: string; version: number }) {
   const safeProvider = doc.rateProviderName.replace(/[^a-z0-9]+/gi, '-');
@@ -56,10 +67,14 @@ export class AdminRateCardsController {
     @Body() dto: GenerateRateCardDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
-    const pdf = await this.rateCardDocumentsService.preview(dto);
+    let priced: RateCardData | undefined;
+    const pdf = await this.rateCardDocumentsService.preview(dto, (data) => {
+      priced = data;
+    });
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="rate-card-preview.pdf"',
+      ...marginGapHeader(priced),
     });
     return new StreamableFile(pdf);
   }
@@ -70,15 +85,20 @@ export class AdminRateCardsController {
     @CurrentUser() user: JwtPayload,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
+    let priced: RateCardData | undefined;
     const { document, pdf } = await this.rateCardDocumentsService.generate(
       dto,
       user.sub,
+      (data) => {
+        priced = data;
+      },
     );
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${downloadFilename(document)}"`,
       'X-Rate-Card-Id': document.id,
       'X-Rate-Card-Version': String(document.version),
+      ...marginGapHeader(priced),
     });
     return new StreamableFile(pdf);
   }
