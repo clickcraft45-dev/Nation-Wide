@@ -11,6 +11,7 @@ import { PricingModule } from '../pricing/pricing.module';
 import { QuotesModule } from '../quotes/quotes.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { MailModule } from '../mail/mail.module';
+import { PincodesModule } from '../pincodes/pincodes.module';
 
 @Module({
   imports: [
@@ -24,6 +25,8 @@ import { MailModule } from '../mail/mail.module';
     InvoicesModule,
     // The invite email that brings a business onto the portal.
     MailModule,
+    // Address search behind the pickup map pin, for link holders who have no login.
+    PincodesModule,
   ],
   controllers: [
     B2bController,

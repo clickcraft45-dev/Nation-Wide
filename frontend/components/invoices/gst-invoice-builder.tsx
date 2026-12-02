@@ -51,6 +51,7 @@ function Field({
   className,
   inputMode,
   list,
+  type,
 }: {
   id: string;
   label: string;
@@ -58,14 +59,16 @@ function Field({
   onChange: (v: string) => void;
   placeholder?: string;
   className?: string;
-  inputMode?: "decimal" | "numeric" | "tel";
+  inputMode?: "decimal" | "numeric" | "tel" | "email";
   list?: string;
+  type?: string;
 }) {
   return (
     <div className={`space-y-1 ${className ?? ""}`}>
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
+        type={type}
         value={value}
         inputMode={inputMode}
         placeholder={placeholder}
@@ -115,6 +118,7 @@ export function GstInvoiceBuilder({
   const [billLegalName, setBillLegalName] = useState("");
   const [billPhone, setBillPhone] = useState("");
   const [billAddress, setBillAddress] = useState("");
+  const [billEmail, setBillEmail] = useState("");
   const [billGstin, setBillGstin] = useState("");
 
   const [consigneeName, setConsigneeName] = useState("");
@@ -259,9 +263,10 @@ export function GstInvoiceBuilder({
       chargeableWeightKg: chargeableWeight.trim()
         ? num(chargeableWeight)
         : null,
-      // All columns print unless some were switched off.
+      // Sent whenever it is not "all of them in the usual order": a column switched off or moved.
       scheduleColumns:
-        lines.length > 0 && scheduleColumns.length < ALL_SCHEDULE_COLUMNS.length
+        lines.length > 0 &&
+        scheduleColumns.join() !== ALL_SCHEDULE_COLUMNS.join()
           ? scheduleColumns
           : null,
     };
@@ -271,6 +276,7 @@ export function GstInvoiceBuilder({
             name: billName.trim(),
             legalName: billLegalName.trim() || null,
             phone: billPhone.trim() || undefined,
+            email: billEmail.trim() || null,
             address: billAddress.trim() || null,
             gstin: billGstin.trim().toUpperCase() || null,
           }
@@ -412,6 +418,14 @@ export function GstInvoiceBuilder({
                 value={billPhone}
                 onChange={setBillPhone}
                 placeholder="+91"
+              />
+              <Field
+                id="gb-bill-email"
+                label="Email (optional)"
+                type="email"
+                inputMode="email"
+                value={billEmail}
+                onChange={setBillEmail}
               />
               <Field
                 id="gb-bill-addr"

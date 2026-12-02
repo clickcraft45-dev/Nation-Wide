@@ -6,9 +6,15 @@ describe('NotificationsService', () => {
     notification: { create: jest.Mock; updateMany: jest.Mock };
   };
   let queue: { on: jest.Mock; add: jest.Mock };
+  let push: { sendToCustomer: jest.Mock };
+  let settings: { channelsFor: jest.Mock };
   let service: NotificationsService;
 
   beforeEach(() => {
+    push = { sendToCustomer: jest.fn().mockResolvedValue(undefined) };
+    settings = {
+      channelsFor: jest.fn().mockResolvedValue({ whatsapp: true, push: true }),
+    };
     prisma = {
       notification: {
         create: jest.fn().mockResolvedValue({ id: 'notif-1' }),
@@ -19,7 +25,8 @@ describe('NotificationsService', () => {
     service = new NotificationsService(
       queue as never,
       prisma as never,
-      { sendToCustomer: jest.fn().mockResolvedValue(undefined) } as never,
+      push as never,
+      settings as never,
     );
   });
 
@@ -58,6 +65,42 @@ describe('NotificationsService', () => {
         { notificationId: 'notif-1', variables: {} },
         expect.anything(),
       );
+    });
+  });
+
+  describe('admin switches', () => {
+    it('drops the WhatsApp send, and returns null, when WhatsApp is switched off', async () => {
+      settings.channelsFor.mockResolvedValue({ whatsapp: false, push: true });
+      const id = await service.enqueue('customer-1', 'WHATSAPP', T.IN_TRANSIT);
+      expect(id).toBeNull();
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+      expect(queue.add).not.toHaveBeenCalled();
+      expect(push.sendToCustomer).toHaveBeenCalled();
+    });
+
+    it('skips the phone push but still sends WhatsApp when push is switched off', async () => {
+      settings.channelsFor.mockResolvedValue({ whatsapp: true, push: false });
+      const id = await service.enqueue('customer-1', 'WHATSAPP', T.IN_TRANSIT);
+      expect(id).toBe('notif-1');
+      expect(queue.add).toHaveBeenCalled();
+      expect(push.sendToCustomer).not.toHaveBeenCalled();
+    });
+
+    it('never consults the switches for a message sent by hand', async () => {
+      settings.channelsFor.mockResolvedValue({ whatsapp: false, push: false });
+      await service.enqueue(
+        'customer-1',
+        'WHATSAPP',
+        T.IN_TRANSIT,
+        {},
+        undefined,
+        {
+          manual: true,
+        },
+      );
+      expect(settings.channelsFor).not.toHaveBeenCalled();
+      expect(queue.add).toHaveBeenCalled();
+      expect(push.sendToCustomer).toHaveBeenCalled();
     });
   });
 

@@ -38,7 +38,7 @@ describe("MarkPaidDialog split", () => {
   // jsdom has no layout, so no scrollIntoView; every real browser does (as in select.test.tsx).
   Element.prototype.scrollIntoView = vi.fn();
 
-  const order = { id: "order-1abc", paidAmount: null, customerName: "Ravi Kumar" } as unknown as OrderDto;
+  const order = { id: "order-1abc", paidAmount: null, customerName: "Ravi Kumar", shipments: [] } as unknown as OrderDto;
 
   it("records the parts once they add up to the amount", async () => {
     const onConfirm = vi.fn();

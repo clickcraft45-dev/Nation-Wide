@@ -15,6 +15,18 @@ const API_ORIGIN = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:40
   "",
 );
 
+// The API returns a presigned S3 URL (absolute); only a relative path needs the API origin.
+function logoSrc(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : `${API_ORIGIN}${url}`;
+}
+
+// An emptied optional field is sent as null so the server clears it. Sending undefined (or leaving
+// the key out) means "unchanged" to a PATCH, so the old value came straight back after saving.
+function optional(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
 const textareaClass =
   "glass-field w-full rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -37,6 +49,7 @@ interface FormState {
   insuranceDisclaimer: string;
   legalDisclaimer: string;
   restrictedItemsNotice: string;
+  paymentDetails: string;
 }
 
 function formFromSettings(settings: CompanySettingsDto): FormState {
@@ -61,6 +74,7 @@ function formFromSettings(settings: CompanySettingsDto): FormState {
     insuranceDisclaimer: settings.insuranceDisclaimer ?? "",
     legalDisclaimer: settings.legalDisclaimer ?? "",
     restrictedItemsNotice: settings.restrictedItemsNotice ?? "",
+    paymentDetails: settings.paymentDetails ?? "",
   };
 }
 
@@ -192,24 +206,26 @@ export function CompanySettingsDialog({
       const saved = await apiClient.patch<CompanySettingsDto>(`/admin/company-settings/templates/${settings.id}`, {
         name: form.name.trim(),
         companyName: form.companyName.trim(),
-        tagline: form.tagline.trim() || undefined,
+        tagline: optional(form.tagline),
         primaryColor: form.primaryColor.trim(),
-        website: form.website.trim() || undefined,
-        supportEmail: form.supportEmail.trim() || undefined,
-        supportPhone: form.supportPhone.trim() || undefined,
-        address: form.address.trim() || undefined,
-        gstin: form.gstin.trim().toUpperCase() || undefined,
-        legalName: form.legalName.trim() || undefined,
-        stateName: form.stateName.trim() || undefined,
-        stateCode: form.stateCode.trim() || undefined,
-        sacCode: form.sacCode.trim() || undefined,
-        termsAndConditions: form.termsAndConditions.trim() || undefined,
-        footerNotes: form.footerNotes.trim() || undefined,
-        insuranceDisclaimer: form.insuranceDisclaimer.trim() || undefined,
-        legalDisclaimer: form.legalDisclaimer.trim() || undefined,
-        restrictedItemsNotice: form.restrictedItemsNotice.trim() || undefined,
+        website: optional(form.website),
+        supportEmail: optional(form.supportEmail),
+        supportPhone: optional(form.supportPhone),
+        address: optional(form.address),
+        gstin: optional(form.gstin)?.toUpperCase() ?? null,
+        legalName: optional(form.legalName),
+        stateName: optional(form.stateName),
+        stateCode: optional(form.stateCode),
+        sacCode: optional(form.sacCode),
+        termsAndConditions: optional(form.termsAndConditions),
+        footerNotes: optional(form.footerNotes),
+        insuranceDisclaimer: optional(form.insuranceDisclaimer),
+        legalDisclaimer: optional(form.legalDisclaimer),
+        restrictedItemsNotice: optional(form.restrictedItemsNotice),
+        paymentDetails: optional(form.paymentDetails),
       });
       replaceTemplate(saved);
+      setForm(formFromSettings(saved));
       showToast({
         variant: "success",
         title: `Template "${saved.name}" saved`,
@@ -245,8 +261,6 @@ export function CompanySettingsDialog({
     }
   }
 
-  if (!form && open && !isLoading) return null;
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <span onClick={() => setOpen(true)}>{trigger}</span>
@@ -255,8 +269,20 @@ export function CompanySettingsDialog({
           title="Document Brand Templates"
           description="Brand, company, GST and T&C details for tax invoices, receipts and rate cards."
         >
-          {isLoading || !form ? (
+          {isLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
+          ) : !form ? (
+            // Loading failed: say so and keep a way out, rather than rendering nothing.
+            <div className="space-y-4">
+              <FieldError>{error ?? "Couldn't load the brand templates."}</FieldError>
+              <div className="flex justify-end">
+                <DialogClose asChild>
+                  <Button type="button" variant="secondary" size="sm">
+                    Close
+                  </Button>
+                </DialogClose>
+              </div>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-3 rounded-lg border border-border p-3">
@@ -354,7 +380,7 @@ export function CompanySettingsDialog({
                   {settings?.logoUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={`${API_ORIGIN}${settings.logoUrl}`}
+                      src={logoSrc(settings.logoUrl)}
                       alt="Company logo"
                       className="h-12 w-12 rounded border border-border object-contain"
                     />
@@ -510,6 +536,22 @@ export function CompanySettingsDialog({
                   The state code decides whether an invoice charges CGST + SGST or IGST, so it
                   must match the first two digits of the GSTIN.
                 </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="cs-payment">Payment method</Label>
+                <p className="text-xs text-muted-foreground">
+                  How customers pay you, one per line. Printed under &ldquo;How to pay&rdquo; on tax
+                  invoices and below the bank details on freight bills.
+                </p>
+                <textarea
+                  id="cs-payment"
+                  rows={3}
+                  placeholder={"UPI: yourname@okhdfcbank\nBank: HDFC Bank, A/c 50200012345678, IFSC HDFC0001234"}
+                  className={textareaClass}
+                  value={form.paymentDetails}
+                  onChange={(e) => setForm((f) => f && { ...f, paymentDetails: e.target.value })}
+                />
               </div>
 
               <div className="space-y-1.5">

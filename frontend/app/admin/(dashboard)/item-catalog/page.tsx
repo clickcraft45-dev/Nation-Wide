@@ -217,7 +217,7 @@ export default function AdminItemCatalogPage() {
           <CardHeader>
             <CardTitle>Typed but not in the list</CardTitle>
             <p className="text-sm text-muted-foreground">
-              Entered on shipments in the last 90 days. Add the ones that recur; leave typos and one-offs.
+              Entered on shipments in the last 7 days. Add the ones that recur; the rest drop off on their own.
             </p>
           </CardHeader>
           <CardContent>

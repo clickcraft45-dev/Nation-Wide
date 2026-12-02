@@ -10,6 +10,7 @@ import { PrismaService } from '../../database/prisma.service';
 import type { OutboundDocument } from './interfaces/messaging-provider.interface';
 import { PushService } from '../push/push.service';
 import { renderMessageBody } from './message-bodies';
+import { NotificationSettingsService } from './notification-settings.service';
 
 export const NOTIFICATIONS_QUEUE = 'notifications';
 
@@ -36,6 +37,7 @@ export class NotificationsService {
     private readonly queue: Queue<NotificationJobData>,
     private readonly prisma: PrismaService,
     private readonly push: PushService,
+    private readonly settings: NotificationSettingsService,
   ) {
     // The Queue holds its own Redis connection, separate from the Worker's — each needs its
     // own 'error' listener, or an unhandled 'error' event crashes the whole Node process
@@ -48,6 +50,10 @@ export class NotificationsService {
   /**
    * Creates the Notification row immediately (status QUEUED) so the log reflects the attempt
    * even before a worker picks it up, then enqueues the send with retry/backoff (Section 18).
+   *
+   * An automatic message an admin switched off (Settings, Notifications) is dropped here, per
+   * channel: no row, no job, no push. Returns null when the WhatsApp send was dropped. `manual`
+   * is for messages an admin chose to send by hand, which the switches never block.
    */
   async enqueue(
     customerId: string,
@@ -55,7 +61,27 @@ export class NotificationsService {
     template: string,
     variables: Record<string, string> = {},
     document?: OutboundDocument,
-  ): Promise<string> {
+    options: { manual?: boolean } = {},
+  ): Promise<string | null> {
+    const allowed = options.manual
+      ? { whatsapp: true, push: true }
+      : await this.settings.channelsFor(template);
+
+    if (allowed.push) {
+      // The same message as a phone notification, for customers who turned them on in the app.
+      // Riding on enqueue means every existing trigger (tracking updates, pickup steps,
+      // invoices) gets it with no change at the call site. Fire-and-forget: PushService never
+      // throws, and a push must never hold up or fail the WhatsApp send it accompanies.
+      void this.push.sendToCustomer(customerId, {
+        title: 'NationWide Logistics',
+        body: renderMessageBody(template, variables),
+        url: pushUrlFor(template),
+        tag: pushTagFor(template),
+      });
+    }
+
+    if (!allowed.whatsapp) return null;
+
     const notification = await this.prisma.notification.create({
       data: { customerId, channel, template, status: 'QUEUED' },
     });
@@ -65,17 +91,6 @@ export class NotificationsService {
       { notificationId: notification.id, variables, document },
       { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
     );
-
-    // The same message as a phone notification, for customers who turned them on in the app.
-    // Riding on enqueue means every existing trigger (tracking updates, pickup steps, invoices)
-    // gets it with no change at the call site. Fire-and-forget: PushService never throws, and a
-    // push must never hold up or fail the WhatsApp send it accompanies.
-    void this.push.sendToCustomer(customerId, {
-      title: 'NationWide Logistics',
-      body: renderMessageBody(template, variables),
-      url: pushUrlFor(template),
-      tag: pushTagFor(template),
-    });
 
     // Returns the id so a caller that has to record what it sent (InvoicesService, linking an
     // invoice to its delivery attempt) doesn't have to re-query for the row it just created.

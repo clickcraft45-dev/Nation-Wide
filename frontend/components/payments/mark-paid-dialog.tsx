@@ -112,7 +112,7 @@ export function MarkPaidDialog({
       {open && (
         <DialogContent
           title="Mark payment as paid"
-          description={`Order ${order.id.slice(0, 8)}`}
+          description={`Order ${order.shipments[0]?.internalTrackingNumber ?? order.id.slice(0, 8)}`}
         >
           <div className="space-y-4">
             <div className="space-y-1.5">

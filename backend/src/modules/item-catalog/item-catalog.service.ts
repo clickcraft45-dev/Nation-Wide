@@ -11,7 +11,7 @@ import type {
 import { PrismaService } from '../../database/prisma.service';
 
 /** How far back the "typed but not in the list" suggestions look. */
-const UNLISTED_LOOKBACK_DAYS = 90;
+const UNLISTED_LOOKBACK_DAYS = 7;
 /** Quotes read for those suggestions; a ceiling, so the page stays quick as history grows. */
 const UNLISTED_SCAN_LIMIT = 3000;
 

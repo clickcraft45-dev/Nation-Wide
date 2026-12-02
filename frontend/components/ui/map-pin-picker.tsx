@@ -11,7 +11,7 @@ import {
   parseAddressComponents,
   type PickedAddress,
 } from "@/lib/google-maps";
-import { AddressAutocomplete } from "@/components/ui/address-autocomplete";
+import { AddressAutocomplete, type PlacesGet } from "@/components/ui/address-autocomplete";
 import { cn } from "@/lib/utils/cn";
 
 const INDIA = { lat: 20.5937, lng: 78.9629 };
@@ -47,6 +47,7 @@ export function MapPinField({
   value,
   onChange,
   fetchSpots,
+  placesGet = (path) => apiClient.get(path),
   className,
 }: {
   /** The pinned spot, if any. Set from outside (a link, a search), the map follows it. */
@@ -54,6 +55,8 @@ export function MapPinField({
   onChange: (picked: PickedAddress) => void;
   /** The building and its entrances at a point. Omitted: a plain pin. */
   fetchSpots?: (at: LatLng) => Promise<PickupSpotsDto>;
+  /** Where the search box's /places lookups go. Defaults to the signed-in API client. */
+  placesGet?: PlacesGet;
   className?: string;
 }) {
   const mapEl = useRef<HTMLDivElement>(null);
@@ -202,7 +205,7 @@ export function MapPinField({
       }
     }
     try {
-      const list = await apiClient.get<PlaceSuggestionDto[]>(
+      const list = await placesGet<PlaceSuggestionDto[]>(
         `/places/suggest?${new URLSearchParams({ q: query, region: "in" }).toString()}`,
       );
       const first = list[0];
@@ -211,7 +214,7 @@ export function MapPinField({
         return;
       }
       const address =
-        first.address ?? (await apiClient.get<PlaceAddressDto>(`/places/${encodeURIComponent(first.id)}`));
+        first.address ?? (await placesGet<PlaceAddressDto>(`/places/${encodeURIComponent(first.id)}`));
       if (address.latitude == null || address.longitude == null) {
         setSearchError("No place found for that search. Try a nearby landmark.");
         return;
@@ -350,6 +353,7 @@ export function MapPinField({
       {googleMapsEnabled() && (
         <div className="space-y-1">
           <AddressAutocomplete
+            placesGet={placesGet}
             value={search}
             onChange={(next) => {
               setSearch(next);

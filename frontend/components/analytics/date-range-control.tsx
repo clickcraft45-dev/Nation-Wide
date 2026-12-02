@@ -16,6 +16,12 @@ export const lastDays = (days: number): RangePreset => ({
   from: () => addDaysIso(todayIso(), -(days - 1)),
 });
 
+/** Just today: from and to are both today's date. */
+export const todayPreset: RangePreset = {
+  label: "Today",
+  from: () => todayIso(),
+};
+
 /** The Indian financial year, April to March, that today falls in. */
 export const thisFinancialYear: RangePreset = {
   label: "This FY",

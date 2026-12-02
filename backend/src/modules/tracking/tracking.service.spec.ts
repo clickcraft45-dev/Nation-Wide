@@ -165,12 +165,13 @@ describe('TrackingService', () => {
         name: 'World First',
         adapterClass: 'ManualAdapter',
       };
-      (prisma as unknown as Record<string, { findMany: jest.Mock }>)
-        .shippingProvider.findMany.mockResolvedValue([
-          iclProvider,
-          manual,
-          atlantic,
-        ]);
+      (
+        prisma as unknown as Record<string, { findMany: jest.Mock }>
+      ).shippingProvider.findMany.mockResolvedValue([
+        iclProvider,
+        manual,
+        atlantic,
+      ]);
       const events = [
         {
           status: 'IN_TRANSIT',

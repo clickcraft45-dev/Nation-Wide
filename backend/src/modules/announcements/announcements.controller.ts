@@ -114,13 +114,15 @@ function checkDates(body: SaveAnnouncementBody): SaveAnnouncementBody {
   return body;
 }
 
-// Public and identical for every visitor, so shared caches may hold it. Five minutes is how long
-// a toggle in the admin can take to reach the site.
+// Public and identical for every visitor, but never held by a cache: publishing, unpublishing or
+// deleting has to reach the site on the next fetch. A five-minute max-age here once kept deleted
+// rolling text on screen (and new text off it) for up to five minutes. no-cache, not no-store:
+// the browser still revalidates with the ETag Express adds, so an unchanged list is a 304.
 @Controller('announcements')
 export class AnnouncementsController {
   constructor(private readonly announcements: AnnouncementsService) {}
 
-  @Header('Cache-Control', 'public, max-age=300')
+  @Header('Cache-Control', 'no-cache')
   @Get()
   published(@Query('kind') kind?: string): Promise<AnnouncementDto[]> {
     const k = (kind ?? 'EVENT').toUpperCase() as AnnouncementKind;
@@ -129,13 +131,13 @@ export class AnnouncementsController {
   }
 
   // Wrapped in an object: an empty body for "no banner" breaks res.json() on the caller.
-  @Header('Cache-Control', 'public, max-age=300')
+  @Header('Cache-Control', 'no-cache')
   @Get('banner')
   async banner(): Promise<{ banner: AnnouncementDto | null }> {
     return { banner: await this.announcements.banner() };
   }
 
-  @Header('Cache-Control', 'public, max-age=300')
+  @Header('Cache-Control', 'no-cache')
   @Get(':slug')
   bySlug(@Param('slug') slug: string): Promise<AnnouncementDto> {
     return this.announcements.bySlug(slug);

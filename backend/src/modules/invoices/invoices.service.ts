@@ -612,7 +612,11 @@ export class InvoicesService {
     const billedWithoutAccount = customer.id === null;
     const stored =
       shipment || billedWithoutAccount
-        ? { ...(shipment ?? {}), billedWithoutAccount }
+        ? {
+            ...(shipment ?? {}),
+            billedWithoutAccount,
+            ...(customer.email ? { billedToEmail: customer.email } : {}),
+          }
         : null;
     const printed = shipmentExtras(stored);
 
@@ -777,6 +781,8 @@ export class InvoicesService {
     phone: string;
     gstin: string | null;
     address: string | null;
+    /** Only for a buyer typed on the builder; an account's email lives on the account. */
+    email: string | null;
   }> {
     if (customerId) {
       const customer = await this.prisma.customer.findUnique({
@@ -785,7 +791,7 @@ export class InvoicesService {
       if (!customer) {
         throw new NotFoundException(`Customer ${customerId} not found`);
       }
-      return customer;
+      return { ...customer, email: null };
     }
     const typedName = billTo?.name?.trim();
     const baseName = typedName || consignor?.name?.trim();
@@ -806,6 +812,7 @@ export class InvoicesService {
       phone: (typed ? billTo?.phone : consignor?.phone)?.trim() ?? '',
       gstin: billTo?.gstin?.trim().toUpperCase() || null,
       address: (typed ? billTo?.address : consignor?.address)?.trim() || null,
+      email: (typed ? billTo?.email : null)?.trim() || null,
     };
   }
 
@@ -824,6 +831,7 @@ export class InvoicesService {
       billingPeriod: printed.billingPeriod,
       bank: printed.bank,
       extraColumns: printed.extraColumns,
+      recipientEmail: printed.recipientEmail,
     };
   }
 

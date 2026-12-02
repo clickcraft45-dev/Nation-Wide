@@ -1137,6 +1137,20 @@ model Notification {
   @@map("notifications")
 }
 
+/// An admin's on/off switch for one automatic customer message, per channel. No row means on:
+/// a row only exists once someone has changed the switch, so a new template ships switched on.
+/// Checked by NotificationsService.enqueue; messages an admin sends by hand ignore it.
+model NotificationSetting {
+  /// A NOTIFICATION_TEMPLATES value, e.g. "pickup_partner_assigned".
+  template        String   @id
+  whatsappEnabled Boolean  @default(true) @map("whatsapp_enabled")
+  pushEnabled     Boolean  @default(true) @map("push_enabled")
+  updatedById     String?  @map("updated_by_id")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("notification_settings")
+}
+
 /// One browser or phone that agreed to receive push notifications. The app on two devices is two
 /// rows. Exactly one of customerId / adminUserId is set: a customer's device, or a staff or
 /// pickup-partner account's.
@@ -1213,6 +1227,8 @@ model CompanySettings {
   insuranceDisclaimer   String? @map("insurance_disclaimer")
   legalDisclaimer       String? @map("legal_disclaimer")
   restrictedItemsNotice String? @map("restricted_items_notice")
+  /// How to pay (UPI ID, bank account): free text printed in a "How to pay" block on invoices.
+  paymentDetails        String? @map("payment_details")
 
   // GST identity of the supplier. All nullable because an existing database has none of it, and
   // InvoicesService refuses to issue an invoice until gstin/legalName/address/stateCode are set

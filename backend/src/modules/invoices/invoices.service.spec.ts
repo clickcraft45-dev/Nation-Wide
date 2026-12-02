@@ -853,6 +853,24 @@ describe('InvoicesService', () => {
       chargeableWeightKg: 22,
     };
 
+    it('keeps the optional buyer email and prints it', async () => {
+      await service.issueCustom(
+        {
+          billTo: { name: 'Lakshmi Narayana', email: ' lakshmi@example.com ' },
+          grossAmount: 9440,
+          shipment,
+        },
+        'admin-1',
+      );
+      const data = prisma.invoice.create.mock.calls[0][0].data;
+      expect(data.customShipment).toMatchObject({
+        billedToEmail: 'lakshmi@example.com',
+      });
+      expect(invoicePdf.render.mock.calls[0][1].recipientEmail).toBe(
+        'lakshmi@example.com',
+      );
+    });
+
     it('bills typed details with no account, and prints consignor, consignee and the shipment', async () => {
       await service.issueCustom(
         {

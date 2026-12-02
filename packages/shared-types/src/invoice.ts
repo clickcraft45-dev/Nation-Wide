@@ -40,6 +40,8 @@ export interface InvoiceDto {
   customer: { name: string; phone: string } | null;
   /** Billed to a name and address typed on the GST invoice builder, not to a customer account. */
   billedWithoutAccount: boolean;
+  /** The email typed for a buyer billed without an account; null when none was given. */
+  billedToEmail: string | null;
   /** Consignor, consignee and shipment details typed on the GST invoice builder; null otherwise. */
   shipmentDetails: CustomInvoiceShipmentDto | null;
   kind: InvoiceKind;
@@ -329,6 +331,8 @@ export interface CustomInvoiceBillToDto {
   legalName?: string | null;
   /** Optional: an invoice billed to the sender may have no number on file. */
   phone?: string;
+  /** Optional. Printed under the phone on the invoice. */
+  email?: string | null;
   address?: string | null;
   gstin?: string | null;
 }

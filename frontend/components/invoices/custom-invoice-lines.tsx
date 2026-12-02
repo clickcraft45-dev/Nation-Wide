@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { DateField } from "@/components/ui/date-field";
 import {
   INVOICE_SCHEDULE_COLUMNS,
@@ -145,12 +145,29 @@ export function CustomInvoiceLines({
   const show = (key: InvoiceScheduleColumnKey) => columns.includes(key);
   function toggleColumn(key: InvoiceScheduleColumnKey) {
     if (!onColumnsChange) return;
-    const next = columns.includes(key)
-      ? columns.filter((c) => c !== key)
-      : [...columns, key];
-    // Kept in print order whatever order they were ticked in.
-    onColumnsChange(ALL_SCHEDULE_COLUMNS.filter((c) => next.includes(c)));
+    if (columns.includes(key)) {
+      onColumnsChange(columns.filter((c) => c !== key));
+      return;
+    }
+    // A column ticked back on returns to its usual place, before the first column that normally
+    // follows it, so the order the office arranged for the others is kept.
+    const rank = (c: InvoiceScheduleColumnKey) => ALL_SCHEDULE_COLUMNS.indexOf(c);
+    const at = columns.findIndex((c) => rank(c) > rank(key));
+    onColumnsChange(
+      at === -1 ? [...columns, key] : [...columns.slice(0, at), key, ...columns.slice(at)],
+    );
   }
+  /** Moves a chosen column one place left or right in the printed order. */
+  function moveColumn(index: number, by: -1 | 1) {
+    if (!onColumnsChange) return;
+    const target = index + by;
+    if (target < 0 || target >= columns.length) return;
+    const next = [...columns];
+    [next[index], next[target]] = [next[target], next[index]];
+    onColumnsChange(next);
+  }
+  const columnLabel = (key: InvoiceScheduleColumnKey) =>
+    INVOICE_SCHEDULE_COLUMNS.find((c) => c.key === key)?.label ?? key;
   const update = (
     index: number,
     field: keyof CustomInvoiceLineForm,
@@ -199,6 +216,41 @@ export function CustomInvoiceLines({
               </label>
             ))}
           </div>
+          {columns.length > 1 && (
+            <div className="mt-2 space-y-1 border-t border-border pt-2">
+              <p className="text-xs text-muted-foreground">
+                Printed order on the PDF (your named charge columns print after Amount)
+              </p>
+              <ol className="flex flex-wrap gap-1.5">
+                {columns.map((key, i) => (
+                  <li
+                    key={key}
+                    className="inline-flex items-center rounded-full border border-border bg-muted text-xs text-foreground"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => moveColumn(i, -1)}
+                      disabled={i === 0}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+                      aria-label={`Move ${columnLabel(key)} left`}
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                    <span className="px-0.5">{columnLabel(key)}</span>
+                    <button
+                      type="button"
+                      onClick={() => moveColumn(i, 1)}
+                      disabled={i === columns.length - 1}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+                      aria-label={`Move ${columnLabel(key)} right`}
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
         </fieldset>
       )}
       {onExtraLabelsChange && (

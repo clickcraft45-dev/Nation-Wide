@@ -27,6 +27,7 @@ export function toCompanySettingsDto(
     insuranceDisclaimer: settings.insuranceDisclaimer,
     legalDisclaimer: settings.legalDisclaimer,
     restrictedItemsNotice: settings.restrictedItemsNotice,
+    paymentDetails: settings.paymentDetails,
     gstin: settings.gstin,
     legalName: settings.legalName,
     stateName: settings.stateName,

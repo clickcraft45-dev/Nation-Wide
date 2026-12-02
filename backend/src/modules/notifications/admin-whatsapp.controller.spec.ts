@@ -91,12 +91,16 @@ describe('AdminWhatsAppController', () => {
         'WHATSAPP',
         'holiday_greeting',
         { customerName: 'Tanush Reddy', reopenDate: '3 Nov' },
+        undefined,
+        { manual: true },
       );
       expect(notifications.enqueue).toHaveBeenCalledWith(
         'c-2',
         'WHATSAPP',
         'holiday_greeting',
         { customerName: 'Harshith Reddy', reopenDate: '3 Nov' },
+        undefined,
+        { manual: true },
       );
       // Audit records the send, never the values.
       const audit = prisma.auditLog.create.mock.calls[0][0].data;
@@ -122,6 +126,8 @@ describe('AdminWhatsAppController', () => {
         'WHATSAPP',
         'holiday_greeting',
         { customerName: 'Team', reopenDate: '3 Nov' },
+        undefined,
+        { manual: true },
       );
     });
 
@@ -173,6 +179,8 @@ describe('AdminWhatsAppController', () => {
         'WHATSAPP',
         'custom_text',
         { text: 'Your parcel is ready to collect.' },
+        undefined,
+        { manual: true },
       );
       // The audit entry records the length, never the words.
       expect(prisma.auditLog.create.mock.calls[0][0].data.after).toEqual({

@@ -122,6 +122,11 @@ export class UpdateCompanySettingsDto {
   @MaxLength(2000)
   restrictedItemsNotice?: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  paymentDetails?: string;
+
   // Cancellation charges, and the warehouse the per-km half is measured from. Read off the
   // active template when a customer cancels — see OrdersService.quoteCancellation.
   @IsOptional()

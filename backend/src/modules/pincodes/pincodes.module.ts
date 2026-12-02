@@ -9,6 +9,7 @@ import { PlacesService } from './places.service';
 @Module({
   controllers: [PincodesController, PostalCodesController, PlacesController],
   providers: [PincodesService, PostalCodesService, PlacesService],
-  exports: [PincodesService, PostalCodesService],
+  // PlacesService is exported for the B2B portal, whose link holders search places without a login.
+  exports: [PincodesService, PostalCodesService, PlacesService],
 })
 export class PincodesModule {}

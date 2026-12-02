@@ -8,7 +8,7 @@ import type {
 } from '@nationwide/shared-types';
 import { PrismaService } from '../../database/prisma.service';
 import {
-  FUEL_SURCHARGE_SOURCES,
+  fuelSurchargeSourceFor,
   parseDhlFuelSurcharge,
 } from './fuel-surcharge-sources';
 
@@ -54,9 +54,7 @@ export class FuelSurchargeService {
 
     return Promise.all(
       providers.map(async (provider) => {
-        const source = FUEL_SURCHARGE_SOURCES.find(
-          (s) => s.providerCode === provider.code,
-        );
+        const source = fuelSurchargeSourceFor(provider.code);
         const history = await this.history(provider.id);
 
         if (!source) {
@@ -189,10 +187,8 @@ export class FuelSurchargeService {
     const results: FuelAutoApplyResultDto[] = [];
 
     for (const provider of providers) {
-      const source = FUEL_SURCHARGE_SOURCES.find(
-        (s) => s.providerCode === provider.code && s.automatic,
-      );
-      if (!source) continue;
+      const source = fuelSurchargeSourceFor(provider.code);
+      if (!source?.automatic) continue;
       // DHL and DHL Express read the same page; the page cache fetches it once.
       const fetched = await this.fetchDhl(source.url, now);
       const parsed = fetched.parsed;

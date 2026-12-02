@@ -7,6 +7,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
+  IsEmail,
   IsIn,
   IsNumber,
   IsOptional,
@@ -231,6 +232,8 @@ class BillToInput {
   @IsString()
   @MaxLength(40)
   phone?: string;
+
+  @IsOptional() @IsEmail() @MaxLength(120) email?: string | null;
 
   @IsOptional() @IsString() @MaxLength(160) legalName?: string | null;
 

@@ -13,6 +13,7 @@ import {
   money,
   rupeesInWords,
   termLines,
+  paymentLines,
   type InvoiceBranding,
   type InvoiceExtras,
 } from './tax-invoice-template';
@@ -212,8 +213,11 @@ export async function renderFreightBill(
       cell: (l) => figure(l.fsc ?? 0),
     },
   ];
+  // In the order the office arranged them on the builder.
   const chosen = extras.scheduleColumns?.length
-    ? base.filter((c) => extras.scheduleColumns!.includes(c.key))
+    ? extras.scheduleColumns
+        .map((key) => base.find((c) => c.key === key))
+        .filter((c): c is (typeof base)[number] => Boolean(c))
     : base;
   // The office's own charge columns sit after the standard ones, before the row total.
   const named = (extras.extraColumns ?? []).map((label, i) => ({
@@ -315,6 +319,9 @@ export async function renderFreightBill(
           ...addressLines.map((line, i) =>
             h(Text, { key: `a${i}`, style: s.muted }, line),
           ),
+          extras.recipientEmail
+            ? h(Text, { key: 'em', style: s.muted }, extras.recipientEmail)
+            : null,
           h(
             Text,
             { key: 'g', style: { marginTop: 4 } },
@@ -364,6 +371,12 @@ export async function renderFreightBill(
           bank?.accountNo
             ? h(Text, { key: 'a' }, `Account No. : ${bank.accountNo}`)
             : null,
+          // The brand template's payment details, under any bank typed for this bill.
+          ...(branding.paymentDetails?.trim()
+            ? paymentLines(branding.paymentDetails).map((line, i) =>
+                h(Text, { key: `p${i}` }, line),
+              )
+            : []),
         ]),
         h(View, { key: 'totals', style: s.totals }, [
           h(View, { key: 'sub', style: s.totalRow }, [

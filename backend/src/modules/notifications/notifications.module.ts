@@ -11,6 +11,8 @@ import { StubWhatsAppAdapter } from './whatsapp/stub-whatsapp.adapter';
 import { GupshupWhatsAppAdapter } from './whatsapp/gupshup-whatsapp.adapter';
 import { WhatsAppWebhookController } from './whatsapp/whatsapp-webhook.controller';
 import { AdminWhatsAppController } from './admin-whatsapp.controller';
+import { AdminNotificationSettingsController } from './admin-notification-settings.controller';
+import { NotificationSettingsService } from './notification-settings.service';
 import { PushModule } from '../push/push.module';
 
 @Module({
@@ -36,9 +38,14 @@ import { PushModule } from '../push/push.module';
     BullModule.registerQueue({ name: NOTIFICATIONS_QUEUE }),
     PushModule,
   ],
-  controllers: [WhatsAppWebhookController, AdminWhatsAppController],
+  controllers: [
+    WhatsAppWebhookController,
+    AdminWhatsAppController,
+    AdminNotificationSettingsController,
+  ],
   providers: [
     NotificationsService,
+    NotificationSettingsService,
     NotificationsProcessor,
     MessagingAdapterRegistry,
     StubWhatsAppAdapter,

@@ -181,15 +181,21 @@ export interface InvoiceShipmentExtras {
     accountNo: string | null;
   } | null;
   extraColumns: string[];
+  /** The email typed for a buyer billed without an account. */
+  recipientEmail: string | null;
 }
 
-/** Only known column keys, in print order; null when nothing is chosen (so: all of them). */
+/**
+ * Only known column keys, once each, in the order the office arranged them (that is the order
+ * they print in); null when nothing is chosen (so: all of them, in the standard order).
+ */
 export function validScheduleColumns(
   raw: readonly string[] | null | undefined,
 ): InvoiceScheduleColumnKey[] | null {
   if (!Array.isArray(raw) || raw.length === 0) return null;
-  const chosen = INVOICE_SCHEDULE_COLUMNS.map((c) => c.key).filter((key) =>
-    raw.includes(key),
+  const known = new Set<string>(INVOICE_SCHEDULE_COLUMNS.map((c) => c.key));
+  const chosen = [...new Set(raw)].filter(
+    (key): key is InvoiceScheduleColumnKey => known.has(key),
   );
   return chosen.length > 0 ? chosen : null;
 }
@@ -208,7 +214,7 @@ const lines = (text: string | null | undefined) =>
 export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
   const d = (
     raw && typeof raw === 'object' ? raw : {}
-  ) as CustomInvoiceShipmentDto;
+  ) as CustomInvoiceShipmentDto & { billedToEmail?: string | null };
   const clean = (v: string | null | undefined) => v?.trim() || null;
 
   const consignor = d.consignor?.name?.trim()
@@ -283,6 +289,7 @@ export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
     destination: country,
     weightKg: Number.isFinite(weight) && weight > 0 ? weight : null,
     details,
+    recipientEmail: clean(d.billedToEmail),
   };
 }
 

@@ -194,11 +194,14 @@ export class AdminWhatsAppController {
         ]),
       );
       try {
+        // Sent by hand, so the automatic-message switches do not apply.
         await this.notifications.enqueue(
           customer.id,
           'WHATSAPP',
           dto.template,
           variables,
+          undefined,
+          { manual: true },
         );
         result.queued += 1;
       } catch (error) {
@@ -255,6 +258,8 @@ export class AdminWhatsAppController {
       'WHATSAPP',
       NOTIFICATION_TEMPLATES.CUSTOM_TEXT,
       { text: dto.text.trim() },
+      undefined,
+      { manual: true },
     );
 
     // Never the body — the same rule AdminMailController follows.

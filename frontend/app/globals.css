@@ -561,9 +561,26 @@ html.lenis body {
   animation: marquee 32s linear infinite;
 }
 
-/* Homepage rolling text: pauses while pointed at or focused so a line can be read in full. */
-.ticker-viewport:hover .animate-marquee,
-.ticker-viewport:focus-within .animate-marquee {
+/* Homepage rolling text. Its two copies are separate tracks side by side (not one track holding
+   both, like the logo rail), so each must travel its own full width: at -100% the second copy
+   sits exactly where the first began. The shared -50% keyframe moved each copy only halfway and
+   then snapped back, so the strip jumped instead of rolling. */
+@keyframes ticker-roll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.animate-ticker {
+  animation: ticker-roll 32s linear infinite;
+}
+
+/* Pauses while pointed at or focused so a line can be read in full. */
+.ticker-viewport:hover .animate-ticker,
+.ticker-viewport:focus-within .animate-ticker {
   animation-play-state: paused;
 }
 
@@ -841,6 +858,7 @@ body {
   .animate-slide-in-left,
   .animate-slide-in-right,
   .animate-marquee,
+  .animate-ticker,
   .animate-scroll-cue {
     /* fill-mode `both` is dropped with the animation, so these render in their natural,
        fully-visible state. */

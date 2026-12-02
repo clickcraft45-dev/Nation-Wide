@@ -235,7 +235,7 @@ export default function AdminPaymentsPage() {
 
   async function saveDue(
     id: string,
-    due: { dueAmount?: number; dueDate: string | null },
+    due: { dueDate: string | null },
   ) {
     try {
       await apiClient.patch(`/admin/orders/${id}/due`, due);
@@ -445,7 +445,7 @@ export default function AdminPaymentsPage() {
               return (
                 <TableRow key={o.id} href={`/admin/orders/${o.id}`}>
                   <TableCell className="font-mono text-xs">
-                    {o.id.slice(0, 8)}
+                    {o.shipments[0]?.internalTrackingNumber ?? o.id.slice(0, 8)}
                   </TableCell>
                   <TableCell>{o.customerName ?? "Unknown"}</TableCell>
                   <TableCell>

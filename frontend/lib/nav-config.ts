@@ -35,6 +35,7 @@ import {
   FileClock,
   Barcode,
   Download,
+  BellRing,
 } from "lucide-react";
 import type { Role } from "@nationwide/shared-types";
 
@@ -83,6 +84,9 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
       { label: "AWB", href: "/admin/awb", icon: Barcode, roles: ["ADMIN"] },
       { label: "Pickup Assignments", href: "/admin/pickup-assignments", icon: Inbox },
       { label: "Pickup Requests", href: "/admin/pickup-requests", icon: ClipboardList },
+      // Each partner's open pickups, orders and door collections. The pre-workflow Pickup records
+      // that used to fill this page are still there, under its "Legacy records" view.
+      { label: "Pickup Partners", href: "/admin/pickups", icon: Truck },
       { label: "Warehouse Drop-offs", href: "/admin/warehouse-dropoffs", icon: Warehouse },
       // The recurring goods offered when contents are typed; ADMIN-only, like the API.
       { label: "Items List", href: "/admin/item-catalog", icon: ListChecks, roles: ["ADMIN"] },
@@ -121,7 +125,8 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     label: "Logistics",
     items: [
       { label: "Tracking", href: "/admin/shipments", icon: MapPin },
-      { label: "Quote Requests", href: "/admin/quotes", icon: FileQuestion },
+      // Quote Requests is off the menu: quotes mostly price themselves now. The page stays at
+      // /admin/quotes for the dashboard's "Quotes awaiting a price" link, which still needs it.
     ],
   },
   {
@@ -158,9 +163,9 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     label: "System",
     icon: Settings,
     items: [
-      // Kept — not deleted — but relabeled and moved away from "Pickup Requests" so it reads as
-      // a separate, secondary record rather than a duplicate of the active pickup workflow.
-      { label: "Pickups (Legacy)", href: "/admin/pickups", icon: Truck },
+      // ADMIN-only, matching AdminNotificationSettingsController: one switch silences a message
+      // for every customer.
+      { label: "Notifications", href: "/admin/notifications", icon: BellRing, roles: ["ADMIN"] },
       // ADMIN-only, matching AdminAnnouncementsController: an offer is a public promise of money off.
       { label: "Events & Offers", href: "/admin/announcements", icon: Megaphone, roles: ["ADMIN"] },
       { label: "Send Email", href: "/admin/mail", icon: Send },

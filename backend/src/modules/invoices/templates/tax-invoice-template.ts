@@ -64,6 +64,8 @@ export interface InvoiceExtras {
    * consignee and the shipment details get a row of their own under the parties.
    */
   consignor?: InvoiceConsignor | null;
+  /** The buyer's email when typed on the builder; printed under their phone. */
+  recipientEmail?: string | null;
   /** Origin, carrier, service, terms: printed in that second row. */
   shipmentDetails?: { label: string; value: string }[];
   /** The shipment-table columns to print; missing means all. */
@@ -96,6 +98,8 @@ export interface InvoiceBranding {
   termsAndConditions?: string | null;
   footerNotes?: string | null;
   legalDisclaimer?: string | null;
+  /** How to pay (UPI ID, bank account), from the brand template. */
+  paymentDetails?: string | null;
 }
 
 const INK = '#0b0b0c';
@@ -113,6 +117,14 @@ export function termLines(text: string): string[] {
   return text
     .split(/\r?\n/)
     .map((line) => line.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim())
+    .filter(Boolean);
+}
+
+/** Payment details line by line, as typed: account numbers are not list numbering. */
+export function paymentLines(text: string | null | undefined): string[] {
+  return (text ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
     .filter(Boolean);
 }
 
@@ -609,10 +621,11 @@ export async function renderTaxInvoice(
     cell: (l: CustomInvoiceLineDto) => money(l.extras?.[i] ?? 0),
   }));
   const shownColumns = [
+    // In the order the office arranged them on the builder.
     ...(extras.scheduleColumns?.length
-      ? SCHEDULE_COLUMNS.filter((c) =>
-          extras.scheduleColumns!.includes(c.key as InvoiceScheduleColumnKey),
-        )
+      ? extras.scheduleColumns
+          .map((key) => SCHEDULE_COLUMNS.find((c) => c.key === key))
+          .filter((c): c is (typeof SCHEDULE_COLUMNS)[number] => Boolean(c))
       : SCHEDULE_COLUMNS),
     ...extraColumns,
   ];
@@ -757,6 +770,9 @@ export async function renderTaxInvoice(
             : null,
           dialablePhone(invoice.recipientPhone)
             ? h(Text, { key: 'p', style: s.muted }, invoice.recipientPhone)
+            : null,
+          extras.recipientEmail
+            ? h(Text, { key: 'em', style: s.muted }, extras.recipientEmail)
             : null,
           h(
             Text,
@@ -1006,10 +1022,19 @@ export async function renderTaxInvoice(
         ]),
       ]),
 
+      branding.paymentDetails?.trim() ||
       branding.termsAndConditions ||
       branding.footerNotes ||
       branding.legalDisclaimer
         ? h(View, { key: 'notes', style: s.notes, wrap: false }, [
+            branding.paymentDetails?.trim()
+              ? h(View, { key: 'pay', style: s.note }, [
+                  h(Text, { key: 'h', style: s.label }, 'How to pay'),
+                  ...paymentLines(branding.paymentDetails).map((line, i) =>
+                    h(Text, { key: `p${i}`, style: s.noteText }, line),
+                  ),
+                ])
+              : null,
             branding.termsAndConditions
               ? h(View, { key: 'terms', style: s.note }, [
                   h(Text, { key: 'h', style: s.label }, 'Terms & conditions'),

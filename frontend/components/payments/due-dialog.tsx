@@ -4,12 +4,12 @@ import { useState, type ReactNode } from "react";
 import type { OrderDto } from "@nationwide/shared-types";
 import { Dialog, DialogContent, DialogClose } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input, Label } from "@/components/ui/input";
+import { Label } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
 
 /**
- * What an unpaid order still owes, and the day it is to be settled by. The date is what the
- * Payments page uses to flag an order as overdue.
+ * The day an unpaid order is to be settled by. The date is what the Payments page uses to flag an
+ * order as overdue; the amount owed is not asked for here.
  */
 export function DueDialog({
   trigger,
@@ -18,10 +18,9 @@ export function DueDialog({
 }: {
   trigger: ReactNode;
   order: OrderDto;
-  onConfirm: (due: { dueAmount?: number; dueDate: string | null }) => void;
+  onConfirm: (due: { dueDate: string | null }) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState(order.dueAmount?.toString() ?? "");
   const [date, setDate] = useState(order.dueDate ? order.dueDate.slice(0, 10) : "");
 
   return (
@@ -30,20 +29,9 @@ export function DueDialog({
       {open && (
         <DialogContent
           title="Set the due"
-          description={`Order ${order.id.slice(0, 8)}${order.customerName ? `, ${order.customerName}` : ""}`}
+          description={`Order ${order.shipments[0]?.internalTrackingNumber ?? order.id.slice(0, 8)}${order.customerName ? `, ${order.customerName}` : ""}`}
         >
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="due-amount">Amount due (₹)</Label>
-              <Input
-                id="due-amount"
-                type="number"
-                min="0"
-                step="0.01"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </div>
             <div className="space-y-1.5">
               <Label htmlFor="due-date">Due by</Label>
               <DateField id="due-date" title="Due by" value={date} onChange={setDate} clearable />
@@ -56,12 +44,10 @@ export function DueDialog({
               </DialogClose>
               <Button
                 size="sm"
-                disabled={!amount && !date}
+                // An empty date clears one already set; with none set there is nothing to save.
+                disabled={!date && !order.dueDate}
                 onClick={() => {
-                  onConfirm({
-                    dueAmount: amount ? Number(amount) : undefined,
-                    dueDate: date || null,
-                  });
+                  onConfirm({ dueDate: date || null });
                   setOpen(false);
                 }}
               >

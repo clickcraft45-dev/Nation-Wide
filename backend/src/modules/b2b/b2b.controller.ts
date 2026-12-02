@@ -18,6 +18,8 @@ import { Throttle } from '@nestjs/throttler';
 import type {
   B2bOrderResultDto,
   InvoiceDto,
+  PlaceAddressDto,
+  PlaceSuggestionDto,
   B2bRequestSummaryDto,
   PickupRequestDto,
   B2bSessionDto,
@@ -37,6 +39,7 @@ import { CountriesService } from '../pricing/countries.service';
 import { toCountryDto } from '../pricing/country.mapper';
 import { QuotesService } from '../quotes/quotes.service';
 import { QuotePreviewQueryDto } from '../quotes/dto/quote-preview.dto';
+import { PlacesService } from '../pincodes/places.service';
 import { PickupRequestsService } from '../pickup-requests/pickup-requests.service';
 import { toPickupRequestDto } from '../pickup-requests/pickup-requests.mapper';
 import { B2bCreateOrdersDto } from '../pickup-requests/dto/b2b-create-orders.dto';
@@ -63,6 +66,7 @@ export class B2bController {
     private readonly quotes: QuotesService,
     private readonly customers: CustomersService,
     private readonly invoices: InvoicesService,
+    private readonly places: PlacesService,
   ) {}
 
   /** Who the link belongs to, plus their reusable addresses, recipients and items. */
@@ -91,6 +95,36 @@ export class B2bController {
     @Query() query: QuotePreviewQueryDto,
   ): Promise<QuotePreviewResultDto> {
     return this.quotes.preview(query);
+  }
+
+  // Address search behind the pickup map pin. The same lookups as /places, which needs a login a
+  // standing link does not have; the link guard and the same throttles stand in for it.
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @Get('places/suggest')
+  suggestPlaces(
+    @Query('q') q = '',
+    @Query('region') region?: string,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+  ): Promise<PlaceSuggestionDto[]> {
+    const la = Number(lat);
+    const ln = Number(lng);
+    const near =
+      lat &&
+      lng &&
+      Number.isFinite(la) &&
+      Number.isFinite(ln) &&
+      Math.abs(la) <= 90 &&
+      Math.abs(ln) <= 180
+        ? { lat: la, lng: ln }
+        : null;
+    return this.places.suggest(String(q), region, near);
+  }
+
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('places/:placeId')
+  placeDetails(@Param('placeId') placeId: string): Promise<PlaceAddressDto> {
+    return this.places.details(placeId);
   }
 
   /** Book the batch: one pickup, many shipments. */

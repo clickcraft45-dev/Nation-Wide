@@ -42,6 +42,7 @@ import {
   lastDays,
   percentChange,
   periodLabel,
+  todayPreset,
 } from "@/components/analytics/date-range-control";
 import { cn } from "@/lib/utils/cn";
 
@@ -60,7 +61,7 @@ const OPEN_PICKUP = new Set([
   "OUT_FOR_PICKUP",
   "VERIFICATION_PENDING",
 ]);
-const PRESETS = [lastDays(7), lastDays(30), lastDays(90)];
+const PRESETS = [todayPreset, lastDays(7), lastDays(30), lastDays(90)];
 // The board is watched, not just opened: it refreshes itself while the tab is in front.
 const REFRESH_MS = 60_000;
 
@@ -417,7 +418,7 @@ export default function AdminDashboardHomePage() {
                 <TableBody>
                   {board.recent.map((order) => (
                     <TableRow key={order.id} href={`/admin/orders/${order.id}`}>
-                      <TableCell className="font-mono text-xs">{order.id.slice(0, 8)}</TableCell>
+                      <TableCell className="font-mono text-xs">{order.shipments[0]?.internalTrackingNumber ?? order.id.slice(0, 8)}</TableCell>
                       <TableCell>{order.customerName ?? "Not recorded"}</TableCell>
                       <TableCell>
                         <OrderStatusBadge status={order.status} />

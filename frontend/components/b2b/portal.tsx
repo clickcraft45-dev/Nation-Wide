@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarClock, CheckCircle2, Clock, LogOut, MapPin, Plus } from "lucide-react";
+import { CalendarClock, CheckCircle2, Clock, LogOut, MapPin, MapPinned, Plus } from "lucide-react";
 import type {
   B2bCreateOrdersDto,
   B2bOrderResultDto,
@@ -11,6 +11,7 @@ import type {
   PickupTimeSlot,
   QuotePreviewResultDto,
   SavedItemDto,
+  SavedPickupAddressDto,
 } from "@nationwide/shared-types";
 import { ApiError, errorMessage } from "@/lib/api-client";
 import type { B2bClient } from "@/lib/b2b-client";
@@ -19,11 +20,14 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
 import { DateField } from "@/components/ui/date-field";
 import { PincodeInput } from "@/components/ui/pincode-input";
+import { MapPinField } from "@/components/ui/map-pin-picker";
+import { googleMapsEnabled, type PickedAddress } from "@/lib/google-maps";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { ErrorState } from "@/components/ui/page-state";
 import { Logo } from "@/components/brand/logo";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { cn } from "@/lib/utils/cn";
 import {
   InvoicesPanel,
   OrdersPanel,
@@ -76,6 +80,29 @@ interface PickupForm {
   instructions: string;
 }
 
+type LatLng = { lat: number; lng: number };
+
+/** Saved addresses shown before "Show all", so a long list does not push the form off screen. */
+const SAVED_PREVIEW = 4;
+
+/** The address fields of a saved pickup, ready to drop into the form. */
+function fromSaved(saved: SavedPickupAddressDto): Partial<PickupForm> {
+  return {
+    contactName: saved.contactName,
+    contactPhone: saved.contactPhone,
+    contactAltPhone: saved.contactAltPhone ?? "",
+    addressLine1: saved.addressLine1,
+    addressLine2: saved.addressLine2 ?? "",
+    city: saved.city,
+    state: saved.state,
+    postalCode: saved.postalCode,
+  };
+}
+
+function savedPin(saved: SavedPickupAddressDto): LatLng | null {
+  return saved.latitude != null && saved.longitude != null ? { lat: saved.latitude, lng: saved.longitude } : null;
+}
+
 /**
  * The B2B order portal: a business books its own shipments. One pickup, many recipients — every
  * address and item they have shipped before is offered for reuse, and anything new is remembered.
@@ -121,7 +148,11 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
   const [tab, setTab] = useState<Tab>("book");
   // Set when an order's tracking number is clicked, so the tracking tab opens on that parcel.
   const [trackTarget, setTrackTarget] = useState<string | undefined>(undefined);
-  const [usedSavedPickup, setUsedSavedPickup] = useState(false);
+  // Which saved address the form holds: its index in the address book, or "new" for one typed in.
+  const [selectedSaved, setSelectedSaved] = useState<number | "new">("new");
+  const [showAllSaved, setShowAllSaved] = useState(false);
+  // The exact spot the partner navigates to. Sent with the booking and remembered with the address.
+  const [pickupLocation, setPickupLocation] = useState<LatLng | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -134,21 +165,12 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
         setCountries(countriesRes);
         setSavedItems(sessionRes.addressBook.savedItems);
         setHistory(historyRes);
-        const last = sessionRes.addressBook.lastPickup;
-        // Where they shipped from last time; overwriting it here makes the new one their default.
-        if (last) {
-          setUsedSavedPickup(true);
-          setPickup((p) => ({
-            ...p,
-            contactName: last.contactName,
-            contactPhone: last.contactPhone,
-            contactAltPhone: last.contactAltPhone ?? "",
-            addressLine1: last.addressLine1,
-            addressLine2: last.addressLine2 ?? "",
-            city: last.city,
-            state: last.state,
-            postalCode: last.postalCode,
-          }));
+        // Start from where they shipped from last: the newest saved address.
+        const first = sessionRes.addressBook.pickupAddresses[0] ?? sessionRes.addressBook.lastPickup;
+        if (first) {
+          setSelectedSaved(sessionRes.addressBook.pickupAddresses.length > 0 ? 0 : "new");
+          setPickup((p) => ({ ...p, ...fromSaved(first) }));
+          setPickupLocation(savedPin(first));
         }
       })
       .catch((err) =>
@@ -166,6 +188,45 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
       .finally(() => setIsLoading(false));
   }, [client]);
 
+  function chooseSaved(index: number) {
+    const saved = session?.addressBook.pickupAddresses[index];
+    if (!saved) return;
+    setSelectedSaved(index);
+    setPickup((p) => ({ ...p, ...fromSaved(saved) }));
+    setPickupLocation(savedPin(saved));
+    setErrors((e) => ({ ...e, pickupLocation: "", addressLine1: "", city: "", state: "", postalCode: "" }));
+  }
+
+  /** A fresh address: the contact stays (usually the same desk), the place is cleared. */
+  function addNewAddress() {
+    setSelectedSaved("new");
+    setPickup((p) => ({ ...p, addressLine1: "", addressLine2: "", city: "", state: "", postalCode: "" }));
+    setPickupLocation(null);
+  }
+
+  /** A searched address or a dropped pin: fill the address and remember the exact spot. */
+  function applyPicked(picked: PickedAddress) {
+    setSelectedSaved("new");
+    setPickup((p) => ({
+      ...p,
+      addressLine1: picked.addressLine1 || p.addressLine1,
+      city: picked.city || p.city,
+      state: picked.state || p.state,
+      // The PIN field then verifies it against India Post, exactly like a typed one.
+      postalCode: /^\d{6}$/.test(picked.postalCode) ? picked.postalCode : p.postalCode,
+    }));
+    if (picked.latitude != null && picked.longitude != null) {
+      setPickupLocation({ lat: picked.latitude, lng: picked.longitude });
+      setErrors((e) => ({ ...e, pickupLocation: "" }));
+    }
+  }
+
+  /** Typing into an address field turns a saved address into a new one. */
+  function editAddress(patch: Partial<PickupForm>) {
+    setSelectedSaved("new");
+    setPickup((p) => ({ ...p, ...patch }));
+  }
+
   function updateOrder(key: string, patch: Partial<ShipmentDraft>) {
     setOrders((all) => all.map((o) => (o.key === key ? { ...o, ...patch } : o)));
   }
@@ -182,6 +243,8 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
       ["date", "Choose a pickup date."],
     ];
     for (const [key, message] of required) if (!pickup[key].trim()) next[key] = message;
+    // The partner navigates to the pin, so it is required whenever the map is available.
+    if (googleMapsEnabled() && !pickupLocation) next.pickupLocation = "Drop a pin on the pickup location.";
     if (pickup.postalCode.trim() && !/^\d{6}$/.test(pickup.postalCode.trim())) {
       next.postalCode = "An Indian PIN code is 6 digits.";
     }
@@ -238,6 +301,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
         pickupCity: pickup.city.trim(),
         pickupState: pickup.state.trim(),
         pickupPostalCode: pickup.postalCode.trim(),
+        ...(pickupLocation ? { pickupLatitude: pickupLocation.lat, pickupLongitude: pickupLocation.lng } : {}),
         pickupDate: pickup.date,
         pickupTimeSlot: pickup.timeSlot,
         pickupInstructions: pickup.instructions.trim() || undefined,
@@ -422,9 +486,65 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                     <p className="font-semibold text-foreground">Collect from</p>
                   </div>
                 </div>
-                {usedSavedPickup && <Badge variant="neutral">Saved address</Badge>}
+                {selectedSaved !== "new" && <Badge variant="neutral">Saved address</Badge>}
               </CardHeader>
               <CardContent className="space-y-4 pt-5">
+                {session.addressBook.pickupAddresses.length > 0 && (
+                  <fieldset className="space-y-2">
+                    <legend className="mb-2 text-sm font-medium text-foreground">Saved addresses</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {session.addressBook.pickupAddresses
+                        .slice(0, showAllSaved ? undefined : SAVED_PREVIEW)
+                        .map((saved, index) => (
+                          <SavedAddressOption
+                            key={`${saved.contactPhone}-${saved.addressLine1}-${saved.postalCode}-${index}`}
+                            saved={saved}
+                            selected={selectedSaved === index}
+                            onSelect={() => chooseSaved(index)}
+                          />
+                        ))}
+                      <button
+                        type="button"
+                        aria-pressed={selectedSaved === "new"}
+                        onClick={addNewAddress}
+                        className={cn(
+                          "flex min-h-16 items-center justify-center gap-2 rounded-xl border-2 border-dashed p-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]",
+                          selectedSaved === "new"
+                            ? "border-foreground/60 text-foreground"
+                            : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                        )}
+                      >
+                        <Plus className="h-4 w-4" aria-hidden /> Add a new address
+                      </button>
+                    </div>
+                    {session.addressBook.pickupAddresses.length > SAVED_PREVIEW && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSaved((v) => !v)}
+                        className="rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {showAllSaved
+                          ? "Show fewer"
+                          : `Show all ${session.addressBook.pickupAddresses.length} addresses`}
+                      </button>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      Every address you book a pickup from is saved here, with its pin.
+                    </p>
+                  </fieldset>
+                )}
+
+                <div className="space-y-2" aria-invalid={Boolean(errors.pickupLocation)} tabIndex={-1}>
+                  <Label>Pickup location</Label>
+                  <MapPinField
+                    value={pickupLocation}
+                    onChange={applyPicked}
+                    // The portal's client carries the link token; /b2b/places mirrors /places.
+                    placesGet={(path) => client.get(path)}
+                  />
+                  {errors.pickupLocation && <FieldError>{errors.pickupLocation}</FieldError>}
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Contact name" error={errors.contactName} htmlFor="pickup-name">
                     <Input
@@ -460,7 +580,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                       id="pickup-address"
                       autoComplete="address-line1"
                       value={pickup.addressLine1}
-                      onChange={(e) => setPickup((p) => ({ ...p, addressLine1: e.target.value }))}
+                      onChange={(e) => editAddress({ addressLine1: e.target.value })}
                       error={Boolean(errors.addressLine1)}
                     />
                   </Field>
@@ -469,7 +589,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                       id="pickup-address-2"
                       autoComplete="address-line2"
                       value={pickup.addressLine2}
-                      onChange={(e) => setPickup((p) => ({ ...p, addressLine2: e.target.value }))}
+                      onChange={(e) => editAddress({ addressLine2: e.target.value })}
                     />
                   </Field>
                 </div>
@@ -478,7 +598,9 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                     <PincodeInput
                       id="pickup-pin"
                       value={pickup.postalCode}
-                      onChange={(postalCode) => setPickup((p) => ({ ...p, postalCode }))}
+                      onChange={(postalCode) => {
+                        if (postalCode !== pickup.postalCode) editAddress({ postalCode });
+                      }}
                       onResolved={({ city, district, state }) =>
                         setPickup((p) => ({
                           ...p,
@@ -494,7 +616,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                       id="pickup-city"
                       autoComplete="address-level2"
                       value={pickup.city}
-                      onChange={(e) => setPickup((p) => ({ ...p, city: e.target.value }))}
+                      onChange={(e) => editAddress({ city: e.target.value })}
                       error={Boolean(errors.city)}
                     />
                   </Field>
@@ -503,7 +625,7 @@ export function B2bPortal({ client, onSignOut }: { client: B2bClient; onSignOut?
                       id="pickup-state"
                       autoComplete="address-level1"
                       value={pickup.state}
-                      onChange={(e) => setPickup((p) => ({ ...p, state: e.target.value }))}
+                      onChange={(e) => editAddress({ state: e.target.value })}
                       error={Boolean(errors.state)}
                     />
                   </Field>
@@ -639,6 +761,45 @@ const formatMoney = (value: number, currency: string) =>
 // The date field holds yyyy-mm-dd; parsed as local noon so no timezone tips it a day either way.
 const formatDay = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+
+/** One saved pickup address as a selectable card, like the address list in a delivery app. */
+function SavedAddressOption({
+  saved,
+  selected,
+  onSelect,
+}: {
+  saved: SavedPickupAddressDto;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const pinned = saved.latitude != null && saved.longitude != null;
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      className={cn(
+        "flex min-h-16 w-full items-start gap-3 rounded-xl border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]",
+        selected ? "border-foreground bg-muted/60" : "border-border hover:border-foreground/40",
+      )}
+    >
+      <MapPinned
+        className={cn("mt-0.5 h-4 w-4 shrink-0", selected ? "text-foreground" : "text-muted-foreground")}
+        aria-hidden
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-foreground">{saved.contactName}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {[saved.addressLine1, saved.addressLine2].filter(Boolean).join(", ")}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {saved.city} {saved.postalCode}
+          {pinned ? "" : " · no pin yet"}
+        </span>
+      </span>
+    </button>
+  );
+}
 
 function Field({
   label,

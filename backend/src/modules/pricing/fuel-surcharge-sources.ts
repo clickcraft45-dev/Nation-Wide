@@ -49,6 +49,24 @@ export const FUEL_SURCHARGE_SOURCES: FuelSurchargeSource[] = [
   },
 ];
 
+/**
+ * The source for a rate provider, matched loosely: admins name providers their own way, and
+ * production's DHL row is "DHLA" (DHL Air), which an exact match on "DHL" missed, so DHL was
+ * never applied automatically there. Any code starting with DHL reads DHL Express's page, since
+ * that is the only DHL surcharge published; others match on their code with punctuation ignored.
+ */
+export function fuelSurchargeSourceFor(
+  providerCode: string,
+): FuelSurchargeSource | undefined {
+  const code = providerCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.startsWith('DHL')) {
+    return FUEL_SURCHARGE_SOURCES.find((s) => s.providerCode === 'DHL');
+  }
+  return FUEL_SURCHARGE_SOURCES.find(
+    (s) => s.providerCode.replace(/[^A-Z0-9]/g, '') === code,
+  );
+}
+
 interface ParsedSurcharge {
   percent: number;
   /** What the page called it, e.g. "CW 40" — recorded so a figure can be traced to its row. */

@@ -22,10 +22,11 @@ import {
   lastDays,
   percentChange,
   periodLabel,
+  todayPreset,
   thisFinancialYear,
 } from "@/components/analytics/date-range-control";
 
-const PRESETS = [lastDays(7), lastDays(30), lastDays(90), { ...lastDays(365), label: "12 months" }, thisFinancialYear];
+const PRESETS = [todayPreset, lastDays(7), lastDays(30), lastDays(90), { ...lastDays(365), label: "12 months" }, thisFinancialYear];
 
 const PAYMENT_METHOD: Record<string, string> = {
   CASH: "Cash",

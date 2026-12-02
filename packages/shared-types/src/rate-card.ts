@@ -20,6 +20,8 @@ export interface CompanySettingsDto {
   insuranceDisclaimer: string | null;
   legalDisclaimer: string | null;
   restrictedItemsNotice: string | null;
+  /** How to pay (UPI ID, bank account), printed on invoices. */
+  paymentDetails: string | null;
   // GST identity of the supplier. Every one of these must be set before a tax invoice can be
   // issued — InvoicesService refuses rather than printing a document with statutory blanks.
   gstin: string | null;
@@ -66,6 +68,7 @@ export interface UpdateCompanySettingsDto {
   insuranceDisclaimer?: string;
   legalDisclaimer?: string;
   restrictedItemsNotice?: string;
+  paymentDetails?: string;
   cancellationBaseFee?: number;
   cancellationPerKmFee?: number;
   warehouseLatitude?: number;

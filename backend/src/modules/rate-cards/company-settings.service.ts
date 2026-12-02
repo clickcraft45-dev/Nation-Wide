@@ -102,6 +102,7 @@ export class CompanySettingsService {
         insuranceDisclaimer: source.insuranceDisclaimer,
         legalDisclaimer: source.legalDisclaimer,
         restrictedItemsNotice: source.restrictedItemsNotice,
+        paymentDetails: source.paymentDetails,
         gstin: source.gstin,
         legalName: source.legalName,
         stateName: source.stateName,
@@ -251,6 +252,7 @@ export class CompanySettingsService {
       insuranceDisclaimer: settings.insuranceDisclaimer,
       legalDisclaimer: settings.legalDisclaimer,
       restrictedItemsNotice: settings.restrictedItemsNotice,
+      paymentDetails: settings.paymentDetails,
     };
   }
 

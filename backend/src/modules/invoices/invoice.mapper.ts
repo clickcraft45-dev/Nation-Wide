@@ -67,20 +67,27 @@ export function toInvoiceDto(invoice: InvoiceWithCustomer): InvoiceDto {
 /** What the GST invoice builder stored with an invoice: the shipment, and whether no account was billed. */
 function builderFields(raw: unknown): {
   billedWithoutAccount: boolean;
+  billedToEmail: string | null;
   shipmentDetails: CustomInvoiceShipmentDto | null;
 } {
   if (!raw || typeof raw !== 'object') {
-    return { billedWithoutAccount: false, shipmentDetails: null };
+    return {
+      billedWithoutAccount: false,
+      billedToEmail: null,
+      shipmentDetails: null,
+    };
   }
-  const { billedWithoutAccount, ...details } =
+  const { billedWithoutAccount, billedToEmail, ...details } =
     raw as CustomInvoiceShipmentDto & {
       billedWithoutAccount?: boolean;
+      billedToEmail?: string | null;
     };
   const hasDetails = Object.values(details).some(
     (v) => v !== null && v !== undefined,
   );
   return {
     billedWithoutAccount: billedWithoutAccount === true,
+    billedToEmail: billedToEmail?.trim() || null,
     shipmentDetails: hasDetails ? details : null,
   };
 }

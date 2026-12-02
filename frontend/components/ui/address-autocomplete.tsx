@@ -5,6 +5,13 @@ import { MapPin } from "lucide-react";
 import type { PlaceAddressDto, PlaceSuggestionDto } from "@nationwide/shared-types";
 import { Input, type InputProps } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
+
+/**
+ * Reads a /places path. The signed-in client by default; the B2B link portal passes its own,
+ * which sends the link token and reaches the same lookups under /b2b.
+ */
+export type PlacesGet = <T>(path: string) => Promise<T>;
+const defaultPlacesGet: PlacesGet = (path) => apiClient.get(path);
 import { cn } from "@/lib/utils/cn";
 import {
   mapsServiceAvailable,
@@ -26,11 +33,11 @@ interface Suggestion {
 }
 
 /** Suggestions from the backend, used when the browser key cannot call Places. */
-async function serverSuggestions(input: string, regionKey: string): Promise<Suggestion[]> {
+async function serverSuggestions(input: string, regionKey: string, placesGet: PlacesGet): Promise<Suggestion[]> {
   const params = new URLSearchParams({ q: input });
   // The backend biases to one region; several codes means "worldwide" for it.
   if (regionKey && !regionKey.includes(",")) params.set("region", regionKey);
-  const list = await apiClient.get<PlaceSuggestionDto[]>(`/places/suggest?${params.toString()}`);
+  const list = await placesGet<PlaceSuggestionDto[]>(`/places/suggest?${params.toString()}`);
   return list.map((s) => ({
     id: s.id,
     text: s.secondary ? `${s.primary}, ${s.secondary}` : s.primary,
@@ -52,6 +59,8 @@ interface AddressAutocompleteProps extends Omit<InputProps, "onChange" | "value"
    * do nothing at all for someone typing a place name.
    */
   onEnter?: (value: string) => void;
+  /** Where /places lookups go. Defaults to the signed-in API client. */
+  placesGet?: PlacesGet;
 }
 
 /**
@@ -73,9 +82,15 @@ export function AddressAutocomplete({
   onSelect,
   regionCodes,
   onEnter,
+  placesGet = defaultPlacesGet,
   className,
   ...props
 }: AddressAutocompleteProps) {
+  // A ref, so a caller passing a new function each render does not re-run the search.
+  const placesGetRef = useRef(placesGet);
+  useEffect(() => {
+    placesGetRef.current = placesGet;
+  });
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
@@ -115,7 +130,7 @@ export function AddressAutocomplete({
       }
       if (!next || next.length === 0) {
         try {
-          next = await serverSuggestions(value, regionKey);
+          next = await serverSuggestions(value, regionKey, placesGetRef.current);
         } catch {
           next = [];
         }
@@ -138,7 +153,7 @@ export function AddressAutocomplete({
       if (suggestion.server) {
         const address =
           suggestion.server.address ??
-          (await apiClient.get<PlaceAddressDto>(`/places/${encodeURIComponent(suggestion.server.id)}`));
+          (await placesGetRef.current<PlaceAddressDto>(`/places/${encodeURIComponent(suggestion.server.id)}`));
         onSelect(address);
         return;
       }

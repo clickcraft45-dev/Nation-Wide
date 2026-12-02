@@ -1,4 +1,8 @@
-import { isoWeek, parseDhlFuelSurcharge } from './fuel-surcharge-sources';
+import {
+  fuelSurchargeSourceFor,
+  isoWeek,
+  parseDhlFuelSurcharge,
+} from './fuel-surcharge-sources';
 
 // A Wednesday in CW 48, the week DHL's live page listed CW 49 above it.
 const CW48 = new Date('2026-11-25T06:30:00Z');
@@ -63,5 +67,19 @@ describe('parseDhlFuelSurcharge', () => {
     expect(
       parseDhlFuelSurcharge('<html><body>Cookie notice</body></html>'),
     ).toBeNull();
+  });
+});
+
+describe('fuelSurchargeSourceFor', () => {
+  it("reads the DHL Express page for every DHL code, production's DHLA included", () => {
+    for (const code of ['DHL', 'DHLA', 'DHL_EXPRESS', 'dhl express']) {
+      expect(fuelSurchargeSourceFor(code)?.automatic).toBe(true);
+    }
+  });
+
+  it('matches the others on their code and knows nothing of unlisted carriers', () => {
+    expect(fuelSurchargeSourceFor('fedex')?.providerCode).toBe('FEDEX');
+    expect(fuelSurchargeSourceFor('UPS')?.automatic).toBe(false);
+    expect(fuelSurchargeSourceFor('DPD')).toBeUndefined();
   });
 });
