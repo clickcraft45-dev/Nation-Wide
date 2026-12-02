@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TERMS_EFFECTIVE_DATE } from "@nationwide/shared-types";
 import Link from "next/link";
 import { MarketingNavbar } from "@/components/marketing/navbar";
 import { MarketingFooter } from "@/components/marketing/footer";
@@ -29,7 +30,7 @@ export default function TermsPage() {
       <MarketingNavbar />
       <LegalDocument
         title="Terms & Conditions"
-        effectiveDate="15 October 2026"
+        effectiveDate={TERMS_EFFECTIVE_DATE}
         intro={
           <p>
             These terms govern shipments booked with NationWide Courier Delivery Service, whether

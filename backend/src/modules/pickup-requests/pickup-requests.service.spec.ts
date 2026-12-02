@@ -2344,6 +2344,10 @@ describe('PickupRequestsService', () => {
       paymentCollectedAt: new Date(),
       paymentMethod: 'UPI',
       collectedAmount: decimalLike(970),
+      signatureKey: 'pickups/pr-1/signature-1.png',
+      signedByName: 'Jane',
+      signedAt: new Date(),
+      signedAmount: 970,
     };
     const acceptDto = {
       parcelPackedProperly: true,
@@ -2368,6 +2372,31 @@ describe('PickupRequestsService', () => {
       await expect(
         service.acceptParcel('pr-1', acceptDto as never, 'partner-1'),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('refuses to accept until the customer has signed', async () => {
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...verifiedAndPaid,
+        signatureKey: null,
+        signedAt: null,
+        signedAmount: null,
+      });
+      await expect(
+        service.acceptParcel('pr-1', acceptDto as never, 'partner-1'),
+      ).rejects.toThrow('Ask the customer to sign');
+      expect(prisma.pickupRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses a signature given for a different price', async () => {
+      // Signed at 970, then Rs 100 was added at the door: the signature does not cover 1,070.
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...verifiedAndPaid,
+        doorSurchargeAmount: 100,
+      });
+      await expect(
+        service.acceptParcel('pr-1', acceptDto as never, 'partner-1'),
+      ).rejects.toThrow('sign again');
+      expect(ordersService.createOrderWithShipment).not.toHaveBeenCalled();
     });
 
     it('generates the Order/Shipment only once verified + paid, and marks the pickup request COMPLETED', async () => {
@@ -2483,6 +2512,111 @@ describe('PickupRequestsService', () => {
         upiCollectedToday: 200,
         totalStops: 5,
       });
+    });
+  });
+
+  describe('customer signature', () => {
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from('rest-of-image'),
+    ]);
+    const file = (buffer: Buffer) =>
+      ({ buffer, mimetype: 'image/png' }) as Express.Multer.File;
+    const readyToSign = {
+      ...basePickupRequest,
+      dropAtWarehouse: false,
+      verifiedAt: new Date(),
+      verifiedPrice: 970,
+      paymentCollectedAt: new Date(),
+      signatureKey: null,
+      signedAt: null,
+      signedAmount: null,
+    };
+
+    beforeEach(() => {
+      Object.assign(prisma, {
+        companySettings: {
+          findFirst: jest.fn().mockResolvedValue({
+            termsAndConditions: 'Goods carried at owner risk.',
+          }),
+        },
+      });
+      prisma.pickupRequest.findUnique.mockResolvedValue(readyToSign);
+    });
+
+    it('shows the amount and the terms, built on the server', async () => {
+      const terms = await service.signatureTerms('pr-1', 'partner-1');
+      expect(terms.amount).toBe(970);
+      expect(terms.terms).toContain('I agree to pay Rs 970');
+      expect(terms.terms).toContain('pickup partner');
+      expect(terms.terms).toContain('Goods carried at owner risk.');
+    });
+
+    it('cannot be signed before the money is settled', async () => {
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...readyToSign,
+        paymentCollectedAt: null,
+      });
+      await expect(
+        service.saveSignature('pr-1', file(png), 'Jane', 'partner-1'),
+      ).rejects.toThrow('Collect payment');
+      expect(storage.put).not.toHaveBeenCalled();
+    });
+
+    it('refuses anything that is not a PNG, whatever it claims to be', async () => {
+      await expect(
+        service.saveSignature(
+          'pr-1',
+          file(Buffer.from('<svg onload="x()"/>')),
+          'Jane',
+          'partner-1',
+        ),
+      ).rejects.toThrow('PNG');
+      expect(storage.put).not.toHaveBeenCalled();
+    });
+
+    it('stores the drawing with the text and amount it was given against', async () => {
+      await service.saveSignature('pr-1', file(png), '  Jane  ', 'partner-1');
+
+      expect(storage.put).toHaveBeenCalledWith(
+        expect.stringMatching(/^pickups\/pr-1\/signature-.+\.png$/),
+        png,
+        'image/png',
+      );
+      expect(prisma.pickupRequest.update).toHaveBeenCalledWith({
+        where: { id: 'pr-1' },
+        data: expect.objectContaining({
+          signedByName: 'Jane',
+          signedAmount: 970,
+          signatureTerms: expect.stringContaining('Rs 970') as string,
+        }),
+      });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'PICKUP_SIGNATURE_TAKEN' }),
+      });
+      expect(storage.delete).not.toHaveBeenCalled();
+    });
+
+    it('replaces an earlier signature and removes its drawing', async () => {
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...readyToSign,
+        signatureKey: 'pickups/pr-1/signature-old.png',
+        signedAt: new Date(),
+        signedAmount: 850,
+      });
+      await service.saveSignature('pr-1', file(png), 'Jane', 'partner-1');
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'PICKUP_SIGNATURE_REPLACED' }),
+      });
+      expect(storage.delete).toHaveBeenCalledWith(
+        'pickups/pr-1/signature-old.png',
+      );
+    });
+
+    it('cannot be signed by a partner the pickup is not assigned to', async () => {
+      await expect(
+        service.saveSignature('pr-1', file(png), 'Jane', 'partner-2'),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 });

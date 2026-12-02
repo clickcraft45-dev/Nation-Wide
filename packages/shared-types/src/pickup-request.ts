@@ -318,12 +318,44 @@ export interface PickupRequestDto {
   isFragile: boolean | null;
   insuranceRequired: boolean | null;
   acceptanceRemarks: string | null;
+  /** The customer's signature accepting the terms; null until they sign. */
+  signature: PickupSignatureSummaryDto | null;
 
   rejectionReason: string | null;
   orderId: string | null;
 
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
+}
+
+/**
+ * The date on the public Terms & Conditions page. A signature records it, so it is always clear
+ * which version of the terms a customer accepted: change it here when the terms page changes.
+ */
+export const TERMS_EFFECTIVE_DATE = "15 October 2026";
+
+/** Who signed and when. The drawing itself is fetched on demand, as a short-lived link. */
+export interface PickupSignatureSummaryDto {
+  signedByName: string;
+  signedAt: string; // ISO 8601
+  /** The amount they signed for. */
+  amount: number | null;
+  /** The price has changed since they signed, so the signature no longer covers it. */
+  stale: boolean;
+}
+
+/** A signature with what was signed: the exact text on the screen, and the drawing. */
+export interface PickupSignatureDto extends PickupSignatureSummaryDto {
+  terms: string;
+  /** Short-lived link to the PNG; null when storage is unavailable. */
+  url: string | null;
+}
+
+/** What the customer is asked to accept before signing, built by the server. */
+export interface SignatureTermsDto {
+  terms: string;
+  amount: number;
+  currency: string;
 }
 
 export interface QueryPickupRequestsDto {

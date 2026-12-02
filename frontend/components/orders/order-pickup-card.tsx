@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Truck } from "lucide-react";
+import { PenLine, Truck } from "lucide-react";
 import type { PickupRequestDto } from "@nationwide/shared-types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PickupRequestStatusBadge } from "@/components/ui/status-badge";
 import { PickupChecklist } from "@/components/pickup-requests/pickup-checklist";
+import { PickupSignatureView } from "@/components/pickup-requests/pickup-signature";
 
 function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString("en-IN") : "—";
@@ -99,6 +100,29 @@ export function OrderPickupCard({ pickup }: { pickup: PickupRequestDto }) {
 
         {/* Fragile, insurance, the checks the partner ticked and their remarks. */}
         <PickupChecklist pickup={pickup} className="border-t border-border pt-3" />
+
+        {/* The customer's acceptance of the terms, signed when they handed the parcel over. */}
+        <div className="space-y-2 border-t border-border pt-3">
+          <p className="flex items-center gap-2 font-medium text-foreground">
+            <PenLine className="h-4 w-4" aria-hidden />
+            Customer signature
+          </p>
+          {pickup.signature ? (
+            <PickupSignatureView
+              apiBase="/admin/pickup-requests"
+              pickupId={pickup.id}
+              signature={pickup.signature}
+              payableAmount={pickup.payableAmount}
+              showTerms
+            />
+          ) : (
+            <p className="text-muted-foreground">
+              {pickup.status === "COMPLETED"
+                ? "Not signed: this parcel was accepted before signatures were taken."
+                : `Not signed yet. The customer signs when they hand the parcel over${pickup.dropAtWarehouse ? " at the warehouse" : ""}.`}
+            </p>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

@@ -644,6 +644,18 @@ model PickupRequest {
 
   rejectionReason String? @map("rejection_reason")
 
+  /// The customer's signature, drawn on the partner's phone at the door or on the counter screen
+  /// at the warehouse, accepting the terms for this shipment. Required before the parcel is
+  /// accepted. signatureTerms is the exact text they were shown (statement, amount and the
+  /// company's terms as they stood), because "the terms" change and a signature only means
+  /// something against what was on the screen. signedAmount is the price they signed for: if the
+  /// price moves afterwards the signature no longer covers it and they sign again.
+  signatureKey   String?   @map("signature_key") // S3 key, PNG; served by presigned link only
+  signedByName   String?   @map("signed_by_name")
+  signedAt       DateTime? @map("signed_at")
+  signedAmount   Float?    @map("signed_amount")
+  signatureTerms String?   @map("signature_terms")
+
   /// A coupon the customer applied when booking, and the rupees it takes off. Lives here because
   /// the order does not exist until the parcel is accepted, but the discount has to show on the
   /// quote they agreed to and in what the partner collects. Copied onto the order at acceptance.

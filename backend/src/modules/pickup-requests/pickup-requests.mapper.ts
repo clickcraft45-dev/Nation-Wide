@@ -7,6 +7,7 @@ import type {
   ShipmentItemDto,
 } from '@nationwide/shared-types';
 import type { PickupRequestWithDetails } from './pickup-requests.service';
+import { signatureSummary } from './signature';
 
 function toPhotoDto(photo: {
   id: string;
@@ -22,9 +23,27 @@ function toPhotoDto(photo: {
   };
 }
 
+/** What the customer owes, net of discounts. Same sum as PickupRequestsService.payableFor. */
+function payableOf(pickupRequest: PickupRequestWithDetails): number {
+  return (
+    Math.round(
+      (Math.max(
+        0,
+        (pickupRequest.verifiedPrice ?? pickupRequest.estimatedPrice) -
+          (pickupRequest.discountAmount ?? 0) -
+          (pickupRequest.doorDiscountAmount ?? 0),
+      ) +
+        (pickupRequest.doorSurchargeAmount ?? 0)) *
+        100,
+    ) / 100
+  );
+}
+
 export function toPickupRequestDto(
   pickupRequest: PickupRequestWithDetails,
 ): PickupRequestDto {
+  // Computed here so the customer app, the partner app and the door all quote one figure.
+  const payable = payableOf(pickupRequest);
   return {
     id: pickupRequest.id,
     quoteId: pickupRequest.quoteId,
@@ -60,19 +79,7 @@ export function toPickupRequestDto(
             null,
         }
       : null,
-    // Computed here so the customer app, the partner app and the door all quote one figure.
-    // Same sum as PickupRequestsService.payableFor.
-    payableAmount:
-      Math.round(
-        (Math.max(
-          0,
-          (pickupRequest.verifiedPrice ?? pickupRequest.estimatedPrice) -
-            (pickupRequest.discountAmount ?? 0) -
-            (pickupRequest.doorDiscountAmount ?? 0),
-        ) +
-          (pickupRequest.doorSurchargeAmount ?? 0)) *
-          100,
-      ) / 100,
+    payableAmount: payable,
 
     dropAtWarehouse: pickupRequest.dropAtWarehouse,
     pickupContactName: pickupRequest.pickupContactName,
@@ -194,6 +201,7 @@ export function toPickupRequestDto(
     isFragile: pickupRequest.isFragile,
     insuranceRequired: pickupRequest.insuranceRequired,
     acceptanceRemarks: pickupRequest.acceptanceRemarks,
+    signature: signatureSummary(pickupRequest, payable),
 
     rejectionReason: pickupRequest.rejectionReason,
     orderId: pickupRequest.orderId,

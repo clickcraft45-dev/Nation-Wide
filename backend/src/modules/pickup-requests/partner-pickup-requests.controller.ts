@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
 } from '@nestjs/common';
@@ -15,6 +16,8 @@ import type {
   PickupDocumentsDto,
   PickupPartnerDashboardSummaryDto,
   PickupRequestDto,
+  PickupSignatureDto,
+  SignatureTermsDto,
   RecalculatePreviewDto,
 } from '@nationwide/shared-types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -32,6 +35,8 @@ import { DoorDiscountDto } from './dto/door-discount.dto';
 import { AcceptParcelDto } from './dto/accept-parcel.dto';
 import { RejectParcelDto } from './dto/reject-parcel.dto';
 import { PhotosUpload, requireFiles } from './image-upload';
+import { SignatureUpload } from './signature';
+import { SignPickupDto } from './dto/sign-pickup.dto';
 import { KycDocumentDto, UploadPickupPhotosDto } from './dto/pickup-photos.dto';
 import { ReschedulePickupDto } from './dto/reschedule-pickup.dto';
 import { UpdatePickupAddressDto } from './dto/update-pickup-address.dto';
@@ -120,6 +125,42 @@ export class PartnerPickupRequestsController {
     return toPickupRequestDto(
       await this.pickupRequestsService.deletePhoto(id, photoId, user.sub),
     );
+  }
+
+  // The customer's signature accepting the terms: what they are shown, the drawing itself, and
+  // the record read back.
+  @Get(':id/signature-terms')
+  signatureTerms(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<SignatureTermsDto> {
+    return this.pickupRequestsService.signatureTerms(id, user.sub);
+  }
+
+  @Post(':id/signature')
+  @SignatureUpload()
+  async sign(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() dto: SignPickupDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<PickupRequestDto> {
+    return toPickupRequestDto(
+      await this.pickupRequestsService.saveSignature(
+        id,
+        file,
+        dto.signedByName,
+        user.sub,
+      ),
+    );
+  }
+
+  @Get(':id/signature')
+  signature(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<PickupSignatureDto> {
+    return this.pickupRequestsService.signature(id, user.sub);
   }
 
   @Patch(':id/kyc-document')

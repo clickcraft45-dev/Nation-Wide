@@ -69,6 +69,7 @@ import { KycDocumentFields } from "@/components/shipment/kyc-document-fields";
 import { ShipperDetailsCard } from "@/components/pickup-requests/shipper-details-card";
 import { RescheduleDialog, PICKUP_SLOT_LABELS } from "@/components/pickup-requests/reschedule-dialog";
 import { EditAddressDialog } from "@/components/pickup-requests/edit-address-dialog";
+import { PickupSignatureView, SignatureStep } from "@/components/pickup-requests/pickup-signature";
 const PARTNER_PAYMENT_METHODS: { value: PaymentMethodCode; label: string }[] = [
   { value: "CASH", label: "Cash" },
   { value: "UPI", label: "UPI" },
@@ -517,10 +518,10 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
       );
       setPickup(updated);
       showToast({ variant: "success", title: "Pickup completed: order generated" });
-    } catch {
+    } catch (err) {
       showToast({
         variant: "error",
-        title: "Unable to connect. This pickup was not completed. Please try again.",
+        title: errorMessage(err, "Unable to connect. This pickup was not completed. Please try again."),
       });
     } finally {
       setIsAccepting(false);
@@ -558,6 +559,8 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
 
   const isTerminal = ["COMPLETED", "CANCELLED", "REJECTED"].includes(pickup.status);
   const atWarehouse = pickup.dropAtWarehouse;
+  // Completing waits for the customer's signature, given for the price being charged now.
+  const signedForPrice = !!pickup.signature && !pickup.signature.stale;
   const canReject = !isTerminal;
   const kycReady = pickup.kycDocument !== null && pickup.kycPhotos.length > 0;
   const photosReady = kycReady && pickup.parcelPhotos.length > 0;
@@ -1404,18 +1407,38 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
             </CardContent>
           </Card>
 
+          <Card>
+            <CardContent className="space-y-3 pt-5">
+              <p className="text-sm font-medium text-foreground">Customer signature</p>
+              <SignatureStep apiBase={api} pickup={pickup} onChange={setPickup} atWarehouse={atWarehouse} />
+            </CardContent>
+          </Card>
+
           <ConfirmDialog
             title="Complete Pickup?"
             description="This will mark the pickup as completed and submit the verified shipment details to NationWide."
             confirmLabel="Complete Pickup"
             onConfirm={handleAccept}
             trigger={
-              <Button size="lg" className="w-full" isLoading={isAccepting}>
+              <Button
+                size="lg"
+                className="w-full"
+                isLoading={isAccepting}
+                disabled={!signedForPrice}
+                aria-describedby={signedForPrice ? undefined : "complete-needs-signature"}
+              >
                 <Check className="h-5 w-5" aria-hidden />
                 Complete Pickup
               </Button>
             }
           />
+          {!signedForPrice && (
+            <p id="complete-needs-signature" className="text-center text-sm text-muted-foreground">
+              {pickup.signature?.stale
+                ? "The price changed after the customer signed. They need to sign again."
+                : "The customer signs before the pickup can be completed."}
+            </p>
+          )}
         </div>
       )}
 
@@ -1425,6 +1448,12 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
             <p className="text-sm font-medium text-success">
               Pickup completed. Order has been generated and is ready for AWB mapping.
             </p>
+            {pickup.signature && (
+              <div className="mt-4 border-t border-border pt-4">
+                <p className="mb-2 text-sm font-medium text-foreground">Customer signature</p>
+                <PickupSignatureView apiBase={api} pickupId={pickup.id} signature={pickup.signature} />
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

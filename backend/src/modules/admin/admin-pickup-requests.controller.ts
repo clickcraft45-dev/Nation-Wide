@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
 } from '@nestjs/common';
@@ -16,6 +17,8 @@ import type {
   PaymentUpiDto,
   PickupDocumentsDto,
   PickupRequestDto,
+  PickupSignatureDto,
+  SignatureTermsDto,
   PickupSpotsDto,
   RecalculatePreviewDto,
   ResolvedMapsUrlDto,
@@ -45,6 +48,8 @@ import { UpdatePickupAddressDto } from '../pickup-requests/dto/update-pickup-add
 import { UpdateShipperDetailsDto } from '../pickup-requests/dto/update-shipper-details.dto';
 import { AdminCreatePickupOrderDto } from '../pickup-requests/dto/admin-create-pickup-order.dto';
 import { PhotosUpload, requireFiles } from '../pickup-requests/image-upload';
+import { SignatureUpload } from '../pickup-requests/signature';
+import { SignPickupDto } from '../pickup-requests/dto/sign-pickup.dto';
 import {
   KycDocumentDto,
   UploadPickupPhotosDto,
@@ -213,6 +218,43 @@ export class AdminPickupRequestsController {
         true,
       ),
     );
+  }
+
+  // The customer's signature accepting the terms: what they are shown, the drawing itself, and
+  // the record read back.
+  @Get(':id/signature-terms')
+  signatureTerms(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<SignatureTermsDto> {
+    return this.pickupRequestsService.signatureTerms(id, user.sub, true);
+  }
+
+  @Post(':id/signature')
+  @SignatureUpload()
+  async sign(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() dto: SignPickupDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<PickupRequestDto> {
+    return toPickupRequestDto(
+      await this.pickupRequestsService.saveSignature(
+        id,
+        file,
+        dto.signedByName,
+        user.sub,
+        true,
+      ),
+    );
+  }
+
+  @Get(':id/signature')
+  signature(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<PickupSignatureDto> {
+    return this.pickupRequestsService.signature(id, user.sub, true);
   }
 
   @Get(':id/documents')

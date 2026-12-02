@@ -21,6 +21,8 @@ import {
   type B2bRequestSummaryDto,
   type PaymentUpiDto,
   type PickupDocumentsDto,
+  type PickupSignatureDto,
+  type SignatureTermsDto,
   type PickupRequestStatusCode,
   type PriceChangeDto,
   type RecalculatePreviewDto,
@@ -57,6 +59,7 @@ import { DoorDiscountDto } from './dto/door-discount.dto';
 import { AcceptParcelDto } from './dto/accept-parcel.dto';
 import { RejectParcelDto } from './dto/reject-parcel.dto';
 import { RecipientAddressDto } from './dto/recipient-address.dto';
+import { isPng, signatureSummary, signatureTermsText } from './signature';
 import { AdminCreatePickupOrderDto } from './dto/admin-create-pickup-order.dto';
 import {
   B2bCreateOrdersDto,
@@ -2378,6 +2381,22 @@ export class PickupRequestsService {
         'Collect payment (or record an approved due) before accepting the parcel',
       );
     }
+    // The customer's signature is their acceptance of the terms, and it must be for the price
+    // being charged: a signature taken before a door surcharge covers a different amount.
+    const signature = signatureSummary(
+      pickupRequest,
+      this.payableFor(pickupRequest),
+    );
+    if (!signature) {
+      throw new BadRequestException(
+        'Ask the customer to sign before accepting the parcel',
+      );
+    }
+    if (signature.stale) {
+      throw new BadRequestException(
+        'The price changed after the customer signed: ask them to sign again',
+      );
+    }
 
     // Atomic claim BEFORE creating the Order — without this, two concurrent accept() calls
     // (double-tap on a partner's tablet, or a network retry after a slow response) could both
@@ -2767,6 +2786,151 @@ export class PickupRequestsService {
       },
     });
     return this.findOne(id);
+  }
+
+  /**
+   * A pickup the customer can sign for: still open, the parcel verified and the money settled
+   * (taken, or a due approved), so the amount on the screen is the one being charged.
+   */
+  private assertSignable(pickupRequest: PickupRequestWithDetails): void {
+    if (
+      !NON_TERMINAL_STATUSES.includes(pickupRequest.status) ||
+      pickupRequest.orderId
+    ) {
+      throw new BadRequestException(
+        `This pickup is already ${pickupRequest.status}: it can no longer be signed`,
+      );
+    }
+    if (!pickupRequest.verifiedAt) {
+      throw new BadRequestException(
+        'Verify the parcel before the customer signs',
+      );
+    }
+    if (!pickupRequest.paymentCollectedAt && !pickupRequest.paymentDeferredAt) {
+      throw new BadRequestException(
+        'Collect payment (or record an approved due) before the customer signs',
+      );
+    }
+  }
+
+  private async signatureTermsFor(
+    pickupRequest: PickupRequestWithDetails,
+  ): Promise<SignatureTermsDto> {
+    const settings = await this.prisma.companySettings.findFirst({
+      where: { isActive: true },
+      select: { termsAndConditions: true },
+    });
+    const amount = this.payableFor(pickupRequest);
+    return {
+      amount,
+      currency: pickupRequest.currency,
+      terms: signatureTermsText({
+        amount,
+        dropAtWarehouse: pickupRequest.dropAtWarehouse,
+        termsUrl: `${publicFrontendUrl(this.config)}/terms`,
+        companyTerms: settings?.termsAndConditions ?? null,
+      }),
+    };
+  }
+
+  /** What the customer is shown above the signing line. */
+  async signatureTerms(
+    id: string,
+    actorId: string,
+    asAdmin = false,
+  ): Promise<SignatureTermsDto> {
+    const pickupRequest = await this.findOneForPartner(id, actorId, asAdmin);
+    this.assertSignable(pickupRequest);
+    return this.signatureTermsFor(pickupRequest);
+  }
+
+  /**
+   * Keeps the customer's signature with the text and amount it was given against. Signing again
+   * replaces the earlier one (a smudge, or a price that changed); the audit log keeps the trail.
+   * The terms are rebuilt here rather than taken from the app, so what is stored is what the
+   * server showed.
+   */
+  async saveSignature(
+    id: string,
+    file: Express.Multer.File | undefined,
+    signedByName: string,
+    actorId: string,
+    asAdmin = false,
+  ): Promise<PickupRequestWithDetails> {
+    if (!file) throw new BadRequestException('No signature was sent');
+    if (!isPng(file.buffer)) {
+      throw new BadRequestException('Send the signature as a PNG');
+    }
+    const name = signedByName.trim();
+    if (!name) {
+      throw new BadRequestException('Enter the name of the person signing');
+    }
+    const pickupRequest = await this.findOneForPartner(id, actorId, asAdmin);
+    this.assertSignable(pickupRequest);
+    const { terms, amount } = await this.signatureTermsFor(pickupRequest);
+
+    const key = `pickups/${id}/signature-${randomUUID()}.png`;
+    await this.storage.put(key, file.buffer, 'image/png');
+    const previousKey = pickupRequest.signatureKey;
+    const signedAt = new Date();
+    await this.prisma.pickupRequest.update({
+      where: { id },
+      data: {
+        signatureKey: key,
+        signedByName: name,
+        signedAt,
+        signedAmount: amount,
+        signatureTerms: terms,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: previousKey
+          ? 'PICKUP_SIGNATURE_REPLACED'
+          : 'PICKUP_SIGNATURE_TAKEN',
+        entity: 'PickupRequest',
+        entityId: id,
+        after: {
+          signedByName: name,
+          signedAmount: amount,
+          signedAt: signedAt.toISOString(),
+          source: asAdmin ? 'warehouse' : 'pickup',
+        },
+      },
+    });
+    if (previousKey) {
+      // The replaced drawing is no longer the record; a failed delete only leaves a stray file.
+      await this.storage.delete(previousKey).catch(() => undefined);
+    }
+    return this.findOne(id);
+  }
+
+  /**
+   * The signature with what was signed and a five-minute link to the drawing. Staff see it on any
+   * pickup (it is shown on the order); a partner only on one assigned to them.
+   */
+  async signature(
+    id: string,
+    viewerId: string,
+    asAdmin = false,
+  ): Promise<PickupSignatureDto> {
+    const pickupRequest = asAdmin
+      ? await this.findOne(id)
+      : await this.findOneForPartner(id, viewerId);
+    const summary = signatureSummary(
+      pickupRequest,
+      this.payableFor(pickupRequest),
+    );
+    if (!summary || !pickupRequest.signatureKey) {
+      throw new NotFoundException('This pickup has not been signed');
+    }
+    const url = this.storage.isConfigured
+      ? await this.storage
+          .presignGet(pickupRequest.signatureKey, 300)
+          .catch(() => null)
+      : null;
+    return { ...summary, terms: pickupRequest.signatureTerms ?? '', url };
   }
 
   /**
