@@ -17,6 +17,13 @@ function placeLabel(
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
+/** The admin's Mark-paid photo plus the partner's UPI screenshots from the pickup. */
+function paymentProofCount(order: OrderWithShipments): number {
+  return (
+    (order.paymentProofKey ? 1 : 0) + (order.pickupRequest?._count?.photos ?? 0)
+  );
+}
+
 export function toOrderDto(order: OrderWithShipments): OrderDto {
   return {
     id: order.id,
@@ -33,8 +40,9 @@ export function toOrderDto(order: OrderWithShipments): OrderDto {
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     paymentPayerName: order.paymentPayerName,
     paymentNote: order.paymentNote,
-    hasPaymentProof: Boolean(order.paymentProofKey),
+    hasPaymentProof: paymentProofCount(order) > 0,
     paymentProofName: order.paymentProofName ?? null,
+    paymentProofCount: paymentProofCount(order),
     refundedAmount: order.refundedAmount ?? null,
     refundedAt: order.refundedAt ? order.refundedAt.toISOString() : null,
     refundNote: order.refundNote,

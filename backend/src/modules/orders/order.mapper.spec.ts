@@ -62,6 +62,37 @@ describe('toOrderDto route labels', () => {
     expect(dto.destination).toBe('Dubai, United Arab Emirates');
   });
 
+  it('counts the pickup partner UPI screenshots as payment proof', () => {
+    const dto = toOrderDto(
+      order({
+        paymentProofKey: null,
+        pickupRequest: {
+          pickupCity: 'Mumbai',
+          pickupState: 'Maharashtra',
+          _count: { photos: 2 },
+        },
+      }),
+    );
+    expect(dto.hasPaymentProof).toBe(true);
+    expect(dto.paymentProofCount).toBe(2);
+  });
+
+  it('adds the admin Mark-paid photo to the count', () => {
+    const dto = toOrderDto(
+      order({
+        paymentProofKey: 'orders/o-1/payment-proof-1.jpg',
+        pickupRequest: { _count: { photos: 1 } },
+      }),
+    );
+    expect(dto.paymentProofCount).toBe(2);
+  });
+
+  it('reports no proof when there is none', () => {
+    const dto = toOrderDto(order({ paymentProofKey: null }));
+    expect(dto.hasPaymentProof).toBe(false);
+    expect(dto.paymentProofCount).toBe(0);
+  });
+
   it('keeps whichever half exists rather than printing a stray comma', () => {
     const dto = toOrderDto(
       order({

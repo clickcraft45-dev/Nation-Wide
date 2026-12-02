@@ -450,7 +450,7 @@ describe('PickupRequestsService', () => {
         'customer-1',
         'WHATSAPP',
         'pickup_partner_assigned',
-        {},
+        expect.anything(),
       );
     });
   });
@@ -1039,6 +1039,13 @@ describe('PickupRequestsService', () => {
         assignedPartnerId: null,
       });
 
+      prisma.adminUser.findUnique.mockResolvedValue({
+        id: 'partner-1',
+        role: 'PICKUP_PARTNER',
+        name: 'Suresh Yadav',
+        phone: '+919849012345',
+      });
+
       await service.assignPartner('pr-1', 'partner-1', 'admin-1');
 
       expect(prisma.pickupRequest.update).toHaveBeenCalledWith(
@@ -1050,11 +1057,32 @@ describe('PickupRequestsService', () => {
         }),
       );
       expect(prisma.auditLog.create).toHaveBeenCalled();
+      // {{1}} and {{2}} of the approved Gupshup template.
       expect(notificationsService.enqueue).toHaveBeenCalledWith(
         'customer-1',
         'WHATSAPP',
         'pickup_partner_assigned',
-        {},
+        { pickupPartnerName: 'Suresh Yadav', contactNumber: '+919849012345' },
+      );
+    });
+
+    it('still sends a readable partner line when the partner has no name or phone', async () => {
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...basePickupRequest,
+        status: 'PENDING_ASSIGNMENT',
+        assignedPartnerId: null,
+      });
+
+      await service.assignPartner('pr-1', 'partner-1', 'admin-1');
+
+      expect(notificationsService.enqueue).toHaveBeenCalledWith(
+        'customer-1',
+        'WHATSAPP',
+        'pickup_partner_assigned',
+        {
+          pickupPartnerName: 'NationWide pickup partner',
+          contactNumber: 'shared by the partner when they call',
+        },
       );
     });
 

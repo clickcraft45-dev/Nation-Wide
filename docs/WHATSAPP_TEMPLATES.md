@@ -47,8 +47,9 @@ you can migrate one at a time.
 
 ## 3. The templates
 
-**All 18 below are approved** (as of 31 Aug 2026). `receipt_ready` is new and still has to be
-created and submitted.
+**All 19 below are created in Gupshup** (register updated 2 Dec 2026). `pickup_partner_assigned`
+was recreated with the partner's name and number; the old variable-free one (`8c946c41-…`) is no
+longer used.
 
 Names match `NOTIFICATION_TEMPLATES` in `backend/src/modules/notifications/templates.ts`, and
 the wording matches `message-bodies.ts` so customers get the same message either way. This table is
@@ -76,7 +77,7 @@ trimming them.
 | `pickup_or_dropoff_confirmed` | Your pickup with NationWide Logistics has been confirmed. Current status: {{1}}. Our team will contact you if anything further is needed before collection. | `["status"]` | CONFIRMED |
 | `pickup_request_needed` | Your quote has been accepted. To continue, please schedule a pickup for your parcel or choose to drop it at our warehouse. You can do this from the NationWide Logistics app. | `[]` | — |
 | `pickup_request_received` | We have received your pickup request with NationWide Logistics. A pickup partner will be assigned shortly, and you will get a message here as soon as that happens. | `[]` | — |
-| `pickup_partner_assigned` | A pickup partner has been assigned to your request and will arrive during the time slot you selected. Please keep your parcel packed and ready for collection. | `[]` | — |
+| `pickup_partner_assigned` | 👤 Pickup Partner Name: {{1}}<br>📞 Contact Number: {{2}}<br><br>Your pickup partner will contact you shortly to coordinate the pickup.<br><br>Please keep your package ready.<br><br>Thank you for choosing us! | `["pickupPartnerName", "contactNumber"]` | Suresh Yadav / +919849012345 |
 | `pickup_verification_complete` | Your parcel has been weighed and verified by our pickup partner. The final price for your shipment is ₹{{1}}. This is the amount payable for collection. | `["verifiedPrice"]` | 926.00 |
 | `payment_collected` | We have received your payment of ₹{{1}} for your shipment with NationWide Logistics. Thank you. Your GST invoice will follow separately. | `["amount"]` | 808.00 |
 | `order_created_from_pickup` | Your parcel has been accepted and your order with NationWide Logistics has been created. Your tracking number is {{1}}. We will update you as your shipment moves. | `["trackingNumber"]` | NW-26-000123 |
@@ -117,11 +118,12 @@ Keep it on one line in the environment; it is read and parsed at send time.
   "pickup_or_dropoff_confirmed":  { "id": "7a2c6f2a-6a21-4083-9cf8-5689710254e1", "params": ["status"] },
   "pickup_request_needed":        { "id": "e1f043ed-830c-48d0-b66b-cff534465f22", "params": [] },
   "pickup_request_received":      { "id": "b9521ccd-563a-4b1d-8570-bb7d31dac121", "params": [] },
-  "pickup_partner_assigned":      { "id": "8c946c41-ebb6-424d-9bff-a0545c24baf6", "params": [] },
+  "pickup_partner_assigned":      { "id": "b03b3f20-64c3-4a24-bbb7-d31710938566", "params": ["pickupPartnerName", "contactNumber"] },
   "pickup_verification_complete": { "id": "23b2e280-99c6-4810-b7f8-4a5710ef1e83", "params": ["verifiedPrice"] },
   "payment_collected":            { "id": "28dda56d-369a-4ad7-a4e8-97541928c201", "params": ["amount"] },
   "order_created_from_pickup":    { "id": "1cf2a5e1-5144-4420-8b1f-43d49a9fabf6", "params": ["trackingNumber"] },
-  "pickup_rejected":              { "id": "7a510a68-a615-4838-8aba-915bf67ff6f4", "params": ["reason"] }
+  "pickup_rejected":              { "id": "7a510a68-a615-4838-8aba-915bf67ff6f4", "params": ["reason"] },
+  "receipt_ready":                { "id": "29fddd33-d812-4bb5-a79c-4f4d92ed7ea5", "params": ["customerName",  "receiptNumber",  "amount"] }
 }
 ```
 

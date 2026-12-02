@@ -83,6 +83,9 @@ const withShipments = {
         // What the partner marked at collection, tagged on the admin Orders list.
         isFragile: true,
         insuranceRequired: true,
+        // The UPI screenshots the partner took at the door: the Payments screen offers them
+        // alongside an admin-attached photo.
+        _count: { select: { photos: { where: { kind: 'PAYMENT' as const } } } },
       },
     },
   },

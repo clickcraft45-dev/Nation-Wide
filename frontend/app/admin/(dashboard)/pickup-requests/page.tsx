@@ -5,6 +5,7 @@ import { BellRing, ClipboardList, RefreshCw } from "lucide-react";
 import type { PickupPartnerDto, PickupRequestDto, PickupRequestStatusCode } from "@nationwide/shared-types";
 import { apiClient, errorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/utils/format-date-time";
+import { showOnMap } from "@/lib/utils/pickup-map";
 import { SearchInput } from "@/components/ui/search-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -147,7 +148,7 @@ export default function AdminPickupRequestsPage() {
   const pickupPoints = useMemo<MapPoint[]>(
     () =>
       pickupRequests
-        .filter((p) => p.pickupLatitude != null && p.pickupLongitude != null)
+        .filter((p) => p.pickupLatitude != null && p.pickupLongitude != null && showOnMap(p))
         .map((p) => ({
           id: p.id,
           lat: p.pickupLatitude!,
@@ -245,7 +246,7 @@ export default function AdminPickupRequestsPage() {
           <p className="text-xs text-muted-foreground">
             <span style={{ color: "#ea580c" }}>●</span> Awaiting a partner ·{" "}
             <span style={{ color: "#16a34a" }}>●</span> In progress ·{" "}
-            <span style={{ color: "#6b7280" }}>●</span> Closed
+            <span style={{ color: "#6b7280" }}>●</span> Closed today
             {showPartners && (
               <>
                 {" "}· <span style={{ color: PARTNER_COLOR }}>⬤</span> Partner, seen in the last 30 min ·{" "}

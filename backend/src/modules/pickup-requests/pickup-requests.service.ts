@@ -1181,11 +1181,22 @@ export class PickupRequestsService {
     partnerId: string,
   ): Promise<void> {
     const id = pickupRequest.id;
+    // The approved template names the partner and their number ({{1}}, {{2}}). Gupshup sends a
+    // missing variable as an empty string, which reads as "Pickup Partner Name: " to the customer,
+    // so a partner record without a name or phone still gets a readable line.
+    const partner = await this.prisma.adminUser.findUnique({
+      where: { id: partnerId },
+      select: { name: true, phone: true },
+    });
     await this.notificationsService.enqueue(
       pickupRequest.customerId,
       'WHATSAPP',
       NOTIFICATION_TEMPLATES.PICKUP_PARTNER_ASSIGNED,
-      {},
+      {
+        pickupPartnerName: partner?.name?.trim() || 'NationWide pickup partner',
+        contactNumber:
+          partner?.phone?.trim() || 'shared by the partner when they call',
+      },
     );
 
     // The customer's message above says a partner is coming; this tells the partner, on their

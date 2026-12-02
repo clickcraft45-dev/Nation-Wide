@@ -8,7 +8,11 @@ import {
   UploadedFile,
   UseGuards,
 } from '@nestjs/common';
-import type { CancellationQuoteDto, OrderDto } from '@nationwide/shared-types';
+import type {
+  CancellationQuoteDto,
+  OrderDto,
+  PaymentProofPhotoDto,
+} from '@nationwide/shared-types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -48,6 +52,12 @@ export class AdminOrdersController {
   @Get(':id/payment-proof')
   async paymentProofUrl(@Param('id') id: string): Promise<{ url: string }> {
     return { url: await this.paymentProof.url(id) };
+  }
+
+  // The admin's photo and the pickup partner's UPI screenshots together.
+  @Get(':id/payment-proofs')
+  paymentProofPhotos(@Param('id') id: string): Promise<PaymentProofPhotoDto[]> {
+    return this.paymentProof.photos(id);
   }
 
   @Get(':id/cancellation-quote')

@@ -24,6 +24,7 @@ import {
   type MarkPaidDetails,
 } from "@/components/payments/mark-paid-dialog";
 import { DueDialog } from "@/components/payments/due-dialog";
+import { PaymentProofPhotos } from "@/components/payments/payment-proof-photos";
 import { RefundDialog } from "@/components/payments/refund-dialog";
 import { OnlinePaymentsReview } from "@/components/payments/online-payments-review";
 import { UpiSettingsCard } from "@/components/payments/upi-settings-card";
@@ -94,6 +95,8 @@ export default function AdminPaymentsPage() {
   const [methodFilter, setMethodFilter] = useState<MethodFilter>("");
   const [paidFrom, setPaidFrom] = useState("");
   const [paidTo, setPaidTo] = useState("");
+  // The order whose payment photos are open (admin's and the pickup partner's UPI screenshots).
+  const [proofOrder, setProofOrder] = useState<OrderDto | null>(null);
   const { showToast } = useToast();
 
   function load() {
@@ -220,18 +223,6 @@ export default function AdminPaymentsPage() {
     }
   }
 
-  /** Opens the proof-of-payment photo through a short-lived link. */
-  async function openProof(id: string) {
-    // Opened first so a popup blocker treats it as the admin's own click.
-    const tab = window.open("", "_blank");
-    try {
-      const { url } = await apiClient.get<{ url: string }>(`/admin/orders/${id}/payment-proof`);
-      if (tab) tab.location.href = url;
-    } catch (err) {
-      tab?.close();
-      showToast({ variant: "error", title: errorMessage(err, "Could not open the photo.") });
-    }
-  }
 
   async function saveDue(
     id: string,
@@ -268,6 +259,7 @@ export default function AdminPaymentsPage() {
 
   return (
     <div className="space-y-6">
+      <PaymentProofPhotos order={proofOrder} onClose={() => setProofOrder(null)} />
       <div>
         <h1 className="text-xl font-semibold text-foreground">Payments</h1>
         <p className="text-sm text-muted-foreground">
@@ -488,11 +480,11 @@ export default function AdminPaymentsPage() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          void openProof(o.id);
+                          setProofOrder(o);
                         }}
                         className="mt-0.5 block text-xs font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        View photo
+                        {o.paymentProofCount > 1 ? `View ${o.paymentProofCount} photos` : "View photo"}
                       </button>
                     )}
                   </TableCell>

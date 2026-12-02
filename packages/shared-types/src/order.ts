@@ -51,9 +51,15 @@ export interface OrderDto {
   /** Who handed the money over, and anything worth recording about how it was paid. */
   paymentPayerName: string | null;
   paymentNote: string | null;
-  /** Whether a photo of the proof of payment is attached, and its file name. */
+  /**
+   * Whether any proof of payment is on file: the photo an admin attached when marking it paid,
+   * or the UPI screenshots the pickup partner took at the door. paymentProofName is the admin
+   * photo's file name only.
+   */
   hasPaymentProof: boolean;
   paymentProofName: string | null;
+  /** How many proof photos there are, admin's and pickup partner's together. */
+  paymentProofCount: number;
   /** Money sent back. Recorded rather than inferred: partial refunds are normal. */
   refundedAmount: number | null;
   refundedAt: string | null; // ISO 8601
@@ -167,4 +173,13 @@ export interface CancellationQuoteDto {
 
 export interface CancelOrderDto {
   reason?: string;
+}
+
+/** One proof-of-payment photo, behind a five-minute link. */
+export interface PaymentProofPhotoDto {
+  /** "UPI screenshot", "Bank transfer", or the admin photo's file name. */
+  label: string;
+  url: string;
+  /** ADMIN: attached on Mark paid. PICKUP: taken by the pickup partner at the door. */
+  source: "ADMIN" | "PICKUP";
 }

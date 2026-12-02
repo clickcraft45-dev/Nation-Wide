@@ -34,6 +34,9 @@ type BodyBuilder = (variables: Record<string, string>) => string;
  */
 function rupees(value: string | undefined): string {
   if (!value) return 'the amount due';
+  // The Notifications screen previews bodies with "{amount}" placeholders: keep the ₹ the
+  // template prints in front of it.
+  if (/^\{\w+\}$/.test(value)) return `₹${value}`;
   const amount = Number(value);
   return Number.isFinite(amount) ? `₹${amount.toFixed(2)}` : value;
 }
@@ -85,11 +88,13 @@ const BODIES: Record<string, BodyBuilder> = {
   [NOTIFICATION_TEMPLATES.PICKUP_REQUEST_NEEDED]: () =>
     `Your quote has been accepted. To continue, please schedule a pickup for your parcel or choose to drop it at our warehouse. You can do this from the NationWide Logistics app.`,
 
-  [NOTIFICATION_TEMPLATES.PICKUP_REQUEST_RECEIVED]: (v) =>
-    `We have received your pickup request with NationWide Logistics. A pickup partner will be assigned shortly, and you will get a message here as soon as that happens. By booking this shipment you agree to our Terms and Conditions of Carriage: ${or(v.termsUrl, 'available in the NationWide Logistics app')}.`,
+  // Matches the approved Gupshup template, which has no variables. The carriage terms are accepted
+  // on the booking form itself; the arrival message carries the link again at the door.
+  [NOTIFICATION_TEMPLATES.PICKUP_REQUEST_RECEIVED]: () =>
+    `We have received your pickup request with NationWide Logistics. A pickup partner will be assigned shortly, and you will get a message here as soon as that happens.`,
 
-  [NOTIFICATION_TEMPLATES.PICKUP_PARTNER_ASSIGNED]: () =>
-    `A pickup partner has been assigned to your request and will arrive during the time slot you selected. Please keep your parcel packed and ready for collection.`,
+  [NOTIFICATION_TEMPLATES.PICKUP_PARTNER_ASSIGNED]: (v) =>
+    `\u{1F464} Pickup Partner Name: ${or(v.pickupPartnerName, 'NationWide pickup partner')}\n\u{1F4DE} Contact Number: ${or(v.contactNumber, 'shared by the partner when they call')}\n\nYour pickup partner will contact you shortly to coordinate the pickup.\n\nPlease keep your package ready.\n\nThank you for choosing us!`,
 
   [NOTIFICATION_TEMPLATES.PICKUP_PARTNER_ARRIVED]: (v) =>
     `Our pickup partner has arrived to collect your parcel. By handing it over for shipment you agree to our Terms and Conditions of Carriage: ${or(v.termsUrl, 'available in the NationWide Logistics app')}.`,
