@@ -298,6 +298,9 @@ export interface CustomInvoiceShipmentDto {
     country: string;
     phone?: string | null;
     email?: string | null;
+    /** Which document idNumber is, as printed: "GSTIN", "PAN NO.", "VAT NO."... */
+    idLabel?: string | null;
+    idNumber?: string | null;
   } | null;
   countryOfOrigin?: string | null;
   awbNumber?: string | null;

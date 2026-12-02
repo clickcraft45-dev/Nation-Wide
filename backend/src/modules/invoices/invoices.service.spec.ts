@@ -133,6 +133,34 @@ describe('InvoicesService', () => {
     );
   });
 
+  describe('list search', () => {
+    it('finds an invoice by number, billed-to details, description or tracking number', async () => {
+      await service.list({ q: '  NW/2026-27/0042  ' });
+      const { where } = prisma.invoice.findMany.mock.calls[0][0] as {
+        where: { OR: Record<string, unknown>[] };
+      };
+      const has = { contains: 'NW/2026-27/0042', mode: 'insensitive' };
+      expect(where.OR).toEqual([
+        { invoiceNumber: has },
+        { recipientName: has },
+        { recipientPhone: has },
+        { recipientGstin: has },
+        { customLineDescription: has },
+        { order: { shipments: { some: { internalTrackingNumber: has } } } },
+      ]);
+      // The count uses the same filter, so the pages add up to what was found.
+      expect(prisma.invoice.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('lists everything when the search is blank', async () => {
+      await service.list({ q: '   ' });
+      const { where } = prisma.invoice.findMany.mock.calls[0][0] as {
+        where: Record<string, unknown>;
+      };
+      expect(where.OR).toBeUndefined();
+    });
+  });
+
   describe('readPdf', () => {
     const issued = {
       id: 'inv-1',

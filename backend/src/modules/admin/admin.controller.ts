@@ -3,6 +3,7 @@ import type {
   AnalyticsDto,
   CommandCentreDto,
   DashboardSummaryDto,
+  ProfitLossDto,
 } from '@nationwide/shared-types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -12,6 +13,7 @@ import type { JwtPayload } from '../auth/types/jwt-payload.type';
 import { AdminService } from './admin.service';
 import { CommandCentreService } from './command-centre.service';
 import { AnalyticsService } from './analytics.service';
+import { ProfitLossService } from './profit-loss.service';
 import { QueryAnalyticsDto } from './dto/query-analytics.dto';
 
 @Controller('admin')
@@ -21,6 +23,7 @@ export class AdminController {
     private readonly adminService: AdminService,
     private readonly commandCentreService: CommandCentreService,
     private readonly analyticsService: AnalyticsService,
+    private readonly profitLossService: ProfitLossService,
   ) {}
 
   @Get('ping')
@@ -44,6 +47,16 @@ export class AdminController {
   @Roles('SUPER_ADMIN')
   commandCentre(@Query() query: QueryAnalyticsDto): Promise<CommandCentreDto> {
     return this.commandCentreService.get(query.from, query.to);
+  }
+
+  /**
+   * Profit and loss: each paid order split into the carrier's rate-sheet cost, GST and
+   * NationWide's margin, less the running costs. SUPER_ADMIN only, like the command centre.
+   */
+  @Get('profit-loss')
+  @Roles('SUPER_ADMIN')
+  profitLoss(@Query() query: QueryAnalyticsDto): Promise<ProfitLossDto> {
+    return this.profitLossService.get(query.from, query.to);
   }
 
   /** Dashboard and reports figures for an IST day range, with the window before it to compare. */

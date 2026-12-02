@@ -86,6 +86,8 @@ export interface InvoiceConsignee {
   name: string | null;
   phone: string | null;
   email?: string | null;
+  /** "GSTIN 36ABCDE1234F1Z5", or absent when no document was given. */
+  idLine?: string | null;
   /** Street lines, then "City, State PIN"; blanks left out. */
   addressLines: string[];
   country: string;
@@ -239,6 +241,11 @@ export function shipmentExtras(raw: unknown): InvoiceShipmentExtras {
           name: clean(d.consignee.name),
           phone: clean(d.consignee.phone),
           email: clean(d.consignee.email),
+          idLine: clean(d.consignee.idNumber)
+            ? [clean(d.consignee.idLabel), clean(d.consignee.idNumber)]
+                .filter(Boolean)
+                .join(' ')
+            : null,
           addressLines: lines(d.consignee.address),
           country,
         }
@@ -321,6 +328,11 @@ export function cleanShipment(
           country: t(input.consignee?.country)!,
           phone: t(input.consignee?.phone),
           email: t(input.consignee?.email),
+          // The label only travels with a number: on its own it would print as a bare "GSTIN".
+          idLabel: t(input.consignee?.idNumber)
+            ? t(input.consignee?.idLabel)
+            : null,
+          idNumber: t(input.consignee?.idNumber)?.toUpperCase() ?? null,
         }
       : null;
   const weight = Number(input.chargeableWeightKg);

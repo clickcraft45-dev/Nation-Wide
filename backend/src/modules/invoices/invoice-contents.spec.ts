@@ -154,6 +154,32 @@ describe('freight bill details', () => {
     expect(extras.extraColumns).toEqual(['US Inbound Fee', 'Handling']);
   });
 
+  it("prints the consignee's document as one line, and drops a type with no number", () => {
+    const withGstin = shipmentExtras(
+      cleanShipment({
+        consignee: {
+          name: 'Sowmya Exports',
+          country: 'India',
+          idLabel: 'GSTIN',
+          idNumber: ' 36aapfs4821k1z3 ',
+        },
+      }),
+    );
+    expect(withGstin.consignee?.idLine).toBe('GSTIN 36AAPFS4821K1Z3');
+
+    const typeOnly = shipmentExtras(
+      cleanShipment({
+        consignee: {
+          name: 'Sowmya Exports',
+          country: 'India',
+          idLabel: 'PAN NO.',
+          idNumber: '  ',
+        },
+      }),
+    );
+    expect(typeOnly.consignee?.idLine).toBeNull();
+  });
+
   it('is the standard layout unless asked otherwise', () => {
     expect(shipmentExtras(null).layout).toBe('STANDARD');
     expect(shipmentExtras(null).extraColumns).toEqual([]);

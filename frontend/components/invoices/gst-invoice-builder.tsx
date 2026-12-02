@@ -15,10 +15,12 @@ import { downloadBlob } from "@/lib/utils/download-blob";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/select";
 import { DateField } from "@/components/ui/date-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
 import { CustomerPicker } from "@/components/customers/customer-picker";
+import { PanelControls, type PanelState } from "@/components/invoices/panel-controls";
 import {
   ALL_SCHEDULE_COLUMNS,
   CustomInvoiceLines,
@@ -41,6 +43,24 @@ const TEXTAREA =
   "glass-field w-full rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const CARRIERS = ["DHL", "DHL Express", "FedEx", "UPS", "Aramex"];
+
+/**
+ * The documents a consignee is identified by, as each prints on the invoice. GSTIN first: an
+ * Indian business receiving goods is the common case, and the one the tax invoice is checked on.
+ * The rest cover a person (PAN, Aadhaar, passport) and a business abroad (VAT, EORI, tax ID).
+ */
+const CONSIGNEE_DOCUMENTS = [
+  { value: "GSTIN", label: "GSTIN" },
+  { value: "PAN NO.", label: "PAN" },
+  { value: "IEC NO.", label: "IEC" },
+  { value: "AADHAAR NO.", label: "Aadhaar" },
+  { value: "PASSPORT NO.", label: "Passport" },
+  { value: "VAT NO.", label: "VAT number" },
+  { value: "EORI NO.", label: "EORI" },
+  { value: "TAX ID", label: "Tax ID" },
+] as const;
+
+const GSTIN_SHAPE = /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/i;
 
 function Field({
   id,
@@ -104,9 +124,12 @@ type BillMode = "account" | "typed";
 export function GstInvoiceBuilder({
   customers,
   onIssued,
+  panel,
 }: {
   customers: CustomerDto[];
   onIssued: () => void;
+  /** Collapse and enlarge, when the page offers them. */
+  panel?: PanelState;
 }) {
   const { showToast } = useToast();
   const [isIssuing, setIsIssuing] = useState(false);
@@ -126,6 +149,8 @@ export function GstInvoiceBuilder({
   const [consigneeCountry, setConsigneeCountry] = useState("");
   const [consigneePhone, setConsigneePhone] = useState("");
   const [consigneeEmail, setConsigneeEmail] = useState("");
+  const [consigneeIdLabel, setConsigneeIdLabel] = useState<string>(CONSIGNEE_DOCUMENTS[0].value);
+  const [consigneeIdNumber, setConsigneeIdNumber] = useState("");
   // Blank prints today's date; a past date is for an invoice raised after the fact.
   const [invoiceDate, setInvoiceDate] = useState("");
 
@@ -181,6 +206,12 @@ export function GstInvoiceBuilder({
       if (consigneeName.trim().length < 2) return "Enter the consignee's name.";
       if (consigneeCountry.trim().length < 2)
         return "Enter the consignee's country.";
+      if (
+        consigneeIdLabel === "GSTIN" &&
+        consigneeIdNumber.trim() &&
+        !GSTIN_SHAPE.test(consigneeIdNumber.trim())
+      )
+        return "The consignee's GSTIN should be 15 characters, like 36ABCDE1234F1Z5.";
     }
     if (lines.length > 0) {
       if (!(customInvoiceLinesTotal(lines) > 0))
@@ -204,6 +235,8 @@ export function GstInvoiceBuilder({
     setConsigneeAddress("");
     setConsigneeCountry("");
     setConsigneePhone("");
+    setConsigneeIdLabel(CONSIGNEE_DOCUMENTS[0].value);
+    setConsigneeIdNumber("");
     setAwbNumber("");
     setService("");
     setChargeableWeight("");
@@ -254,6 +287,9 @@ export function GstInvoiceBuilder({
             country: consigneeCountry.trim(),
             phone: consigneePhone.trim() || null,
             email: consigneeEmail.trim() || null,
+            // Only with a number: a document type on its own prints nothing.
+            idLabel: consigneeIdNumber.trim() ? consigneeIdLabel : null,
+            idNumber: consigneeIdNumber.trim().toUpperCase() || null,
           },
       countryOfOrigin: countryOfOrigin.trim() || null,
       awbNumber: awbNumber.trim() || null,
@@ -330,12 +366,12 @@ export function GstInvoiceBuilder({
 
   return (
     <Card className="glass-sheen">
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-red text-white">
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-red text-white">
             <FilePlus2 className="h-4 w-4" aria-hidden />
           </div>
-          <div>
+          <div className="min-w-0">
             <CardTitle className="text-foreground">
               GST invoice builder
             </CardTitle>
@@ -345,8 +381,9 @@ export function GstInvoiceBuilder({
             </p>
           </div>
         </div>
+        {panel && <PanelControls title="GST invoice builder" bodyId="gst-builder-body" {...panel} />}
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent id="gst-builder-body" hidden={panel?.collapsed} className="space-y-6">
         <fieldset className="space-y-3">
           <legend className="text-sm font-semibold text-foreground">
             Invoice template
@@ -486,6 +523,35 @@ export function GstInvoiceBuilder({
                   value={consigneeEmail}
                   onChange={setConsigneeEmail}
                 />
+                <div className="space-y-1">
+                  <Label htmlFor="gb-ce-id">Document (optional)</Label>
+                  <div className="flex gap-2">
+                    <NativeSelect
+                      aria-label="Document type"
+                      className="w-32 shrink-0"
+                      value={consigneeIdLabel}
+                      onChange={(e) => setConsigneeIdLabel(e.target.value)}
+                    >
+                      {CONSIGNEE_DOCUMENTS.map((doc) => (
+                        <option key={doc.value} value={doc.value}>
+                          {doc.label}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    <Input
+                      id="gb-ce-id"
+                      className="min-w-0 flex-1 font-mono uppercase"
+                      value={consigneeIdNumber}
+                      onChange={(e) => setConsigneeIdNumber(e.target.value)}
+                      placeholder={
+                        consigneeIdLabel === "GSTIN" ? "36ABCDE1234F1Z5" : "Number"
+                      }
+                      maxLength={40}
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                    />
+                  </div>
+                </div>
               </div>
             </fieldset>
 

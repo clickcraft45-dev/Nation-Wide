@@ -22,6 +22,7 @@ import { AdminPickupRequestsController } from './admin-pickup-requests.controlle
 import { AdminService } from './admin.service';
 import { CommandCentreService } from './command-centre.service';
 import { AnalyticsService } from './analytics.service';
+import { ProfitLossService } from './profit-loss.service';
 import { ShipmentsModule } from '../shipments/shipments.module';
 import { QuotesModule } from '../quotes/quotes.module';
 import { PickupsModule } from '../pickups/pickups.module';
@@ -73,6 +74,7 @@ import { PushModule } from '../push/push.module';
     AdminService,
     CommandCentreService,
     AnalyticsService,
+    ProfitLossService,
     PickupPartnersService,
     AdminUsersService,
   ],

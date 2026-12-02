@@ -36,6 +36,7 @@ import { CompanySettingsService } from '../rate-cards/company-settings.service';
 import { nextSequenceNumber } from '../shipments/sequence';
 import {
   addInclusiveCharge,
+  DEFAULT_GST_PERCENT,
   formatInvoiceNumber,
   indianFinancialYear,
   resolveChargedBreakdown,
@@ -84,9 +85,6 @@ function invoiceParties(
     recipientAddress: customer.address,
   };
 }
-
-/** Used only to back-derive a manual quote's tax; see resolveChargedBreakdown. */
-const DEFAULT_GST_PERCENT = 18;
 
 /**
  * An order carrying everything an invoice could need. Deliberately one query with includes: a
@@ -1041,6 +1039,7 @@ export class InvoicesService {
 
   async list(filters: {
     customerIds?: string[];
+    q?: string;
     from?: Date;
     to?: Date;
     skip?: number;
@@ -1049,6 +1048,18 @@ export class InvoicesService {
     const where: Prisma.InvoiceWhereInput = {};
     if (filters.customerIds?.length) {
       where.customerId = { in: filters.customerIds };
+    }
+    const q = filters.q?.trim();
+    if (q) {
+      const has = { contains: q, mode: 'insensitive' as const };
+      where.OR = [
+        { invoiceNumber: has },
+        { recipientName: has },
+        { recipientPhone: has },
+        { recipientGstin: has },
+        { customLineDescription: has },
+        { order: { shipments: { some: { internalTrackingNumber: has } } } },
+      ];
     }
     if (filters.from || filters.to) {
       where.invoiceDate = {

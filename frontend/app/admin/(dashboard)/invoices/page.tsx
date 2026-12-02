@@ -39,6 +39,10 @@ import { useToast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/utils/download-blob";
 import { CustomsInvoiceBuilder } from "@/components/invoices/customs-invoice-builder";
 import { GstInvoiceBuilder } from "@/components/invoices/gst-invoice-builder";
+import { PanelControls, type PanelState } from "@/components/invoices/panel-controls";
+import { SearchInput } from "@/components/ui/search-input";
+import { useDebouncedValue } from "@/lib/utils/use-debounced-value";
+import { cn } from "@/lib/utils/cn";
 import { CompanySettingsDialog } from "@/components/pricing/company-settings-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { NativeSelect } from "@/components/ui/select";
@@ -64,6 +68,9 @@ import {
 function money(value: number): string {
   return `₹${value.toFixed(2)}`;
 }
+
+type PanelKey = "gst" | "customs" | "custom";
+const ALL_OPEN: Record<PanelKey, boolean> = { gst: false, customs: false, custom: false };
 
 export default function AdminInvoicesPage() {
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
@@ -114,6 +121,47 @@ export default function AdminInvoicesPage() {
   const [isListLoading, setIsListLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [listAttempt, setListAttempt] = useState(0);
+  // Searched on the server: the list is paged, so filtering one page here would miss the rest.
+  const [search, setSearch] = useState("");
+  const query = useDebouncedValue(search.trim(), 300);
+
+  // The three builder cards: each folds away, and one at a time can take the full width.
+  const [collapsed, setCollapsed] = useState<Record<PanelKey, boolean>>(ALL_OPEN);
+  const [enlarged, setEnlarged] = useState<PanelKey | null>(null);
+  // What was folded before a card was enlarged, so "restore" puts the page back as it was.
+  const [beforeEnlarge, setBeforeEnlarge] = useState<Record<PanelKey, boolean> | null>(null);
+
+  function panel(key: PanelKey): PanelState {
+    return {
+      collapsed: collapsed[key],
+      enlarged: enlarged === key,
+      onToggleCollapse: () => {
+        setCollapsed((c) => ({ ...c, [key]: !c[key] }));
+        if (enlarged === key) {
+          setEnlarged(null);
+          setBeforeEnlarge(null);
+        }
+      },
+      onToggleEnlarge: () => {
+        if (enlarged === key) {
+          setEnlarged(null);
+          setCollapsed(beforeEnlarge ?? ALL_OPEN);
+          setBeforeEnlarge(null);
+          return;
+        }
+        setBeforeEnlarge((prev) => prev ?? collapsed);
+        setEnlarged(key);
+        // The enlarged card has the page to itself; the others fold into their headers.
+        setCollapsed({ gst: key !== "gst", customs: key !== "customs", custom: key !== "custom" });
+        requestAnimationFrame(() => {
+          const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          document.getElementById(`panel-${key}`)?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+        });
+      },
+    };
+  }
+  const slot = (key: PanelKey) => cn("min-w-0 scroll-mt-6", enlarged === key && "order-first 2xl:col-span-2");
+
   const period =
     range === "year" ? splitPeriod(yearValue) : range === "custom" ? { from: customFrom, to: customTo } : null;
   const rangeProblem = range === "custom" && customFrom > customTo ? "The start date is after the end date." : null;
@@ -156,6 +204,7 @@ export default function AdminInvoicesPage() {
     if (rangeProblem) return;
     let cancelled = false;
     const params = new URLSearchParams({ skip: String((page - 1) * PAGE_SIZE), take: String(PAGE_SIZE) });
+    if (query) params.set("q", query);
     if (windowFrom && windowTo) {
       params.set("from", new Date(`${windowFrom}T00:00:00+05:30`).toISOString());
       params.set("to", new Date(`${windowTo}T23:59:59.999+05:30`).toISOString());
@@ -176,7 +225,7 @@ export default function AdminInvoicesPage() {
     return () => {
       cancelled = true;
     };
-  }, [windowFrom, windowTo, page, rangeProblem, listAttempt]);
+  }, [windowFrom, windowTo, page, rangeProblem, listAttempt, query]);
 
   function toggle(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
@@ -398,23 +447,29 @@ export default function AdminInvoicesPage() {
       </div>
 
       <div className="grid items-start gap-6 2xl:grid-cols-2">
-      <GstInvoiceBuilder customers={customers} onIssued={load} />
+      <div id="panel-gst" className={slot("gst")}>
+        <GstInvoiceBuilder customers={customers} onIssued={load} panel={panel("gst")} />
+      </div>
 
-      <CustomsInvoiceBuilder />
+      <div id="panel-customs" className={slot("customs")}>
+        <CustomsInvoiceBuilder panel={panel("customs")} />
+      </div>
 
+      <div id="panel-custom" className={slot("custom")}>
       <Card className="glass-sheen">
-        <CardHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-red text-white">
+        <CardHeader className="flex-row items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-red text-white">
               <ReceiptIndianRupee className="h-4 w-4" aria-hidden />
             </div>
-            <div>
+            <div className="min-w-0">
               <CardTitle className="text-foreground">Create a custom invoice</CardTitle>
               <p className="mt-0.5 text-xs text-muted-foreground">For fees or adjustments that do not have an order.</p>
             </div>
           </div>
+          <PanelControls title="custom invoice" bodyId="custom-invoice-body" {...panel("custom")} />
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent id="custom-invoice-body" hidden={collapsed.custom} className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Bill something that has no order behind it: a re-delivery fee, packaging, a
             correction. It takes the next number in the same statutory series and produces the
@@ -605,6 +660,7 @@ export default function AdminInvoicesPage() {
         </CardContent>
       </Card>
       </div>
+      </div>
 
       <Card className="overflow-hidden">
         <CardHeader className="flex-row items-center justify-between space-y-0">
@@ -612,7 +668,11 @@ export default function AdminInvoicesPage() {
             <CardTitle className="text-foreground">Issued invoices</CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Download a clean PDF or send the selected invoices.
-              {period && !rangeProblem ? ` ${invoiceTotal} in this period.` : ""}
+              {query
+                ? ` ${invoiceTotal} found${period && !rangeProblem ? " in this period" : ""}.`
+                : period && !rangeProblem
+                  ? ` ${invoiceTotal} in this period.`
+                  : ""}
             </p>
           </div>
           <Button
@@ -625,6 +685,23 @@ export default function AdminInvoicesPage() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="max-w-md">
+            <label htmlFor="invoice-search" className="sr-only">
+              Search invoices
+            </label>
+            <SearchInput
+              id="invoice-search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Invoice no., name, phone, GSTIN or tracking no."
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+
           {/* Every invoice, one financial year, or any dates. */}
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
@@ -706,9 +783,13 @@ export default function AdminInvoicesPage() {
             <TableSkeleton />
           ) : invoices.length === 0 ? (
             <EmptyState
-              title={period ? "No invoices in this period" : "No invoices yet"}
+              title={query ? `No invoices match “${query}”` : period ? "No invoices in this period" : "No invoices yet"}
               description={
-                period ? "Pick another year or other dates." : "Invoices appear here as orders are paid or you issue them above."
+                query
+                  ? "Check the spelling, or search by invoice number, the name or phone billed, a GSTIN or a tracking number."
+                  : period
+                    ? "Pick another year or other dates."
+                    : "Invoices appear here as orders are paid or you issue them above."
               }
             />
           ) : (

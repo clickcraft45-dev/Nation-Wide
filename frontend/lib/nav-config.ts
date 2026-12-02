@@ -22,6 +22,7 @@ import {
   ClipboardList,
   Link2,
   Crown,
+  Scale,
   CalendarClock,
   Home,
   type LucideIcon,
@@ -72,6 +73,14 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         label: "Command Centre",
         href: "/admin/command-centre",
         icon: Crown,
+        roles: ["SUPER_ADMIN"],
+      },
+      // What the business actually earned: rate-sheet cost, margin and running costs. SUPER_ADMIN
+      // only, like the command centre and ProfitLossService behind it.
+      {
+        label: "Profit & Loss",
+        href: "/admin/profit-loss",
+        icon: Scale,
         roles: ["SUPER_ADMIN"],
       },
     ],

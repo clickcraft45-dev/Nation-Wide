@@ -15,6 +15,7 @@ import { DateField } from "@/components/ui/date-field";
 import { todayIso } from "@/components/ui/calendar";
 import { useToast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/utils/download-blob";
+import { PanelControls, type PanelState } from "@/components/invoices/panel-controls";
 import {
   BoxesEditor,
   boxNum as num,
@@ -66,7 +67,8 @@ function Field({
  * each box with its weight and size, and the goods with their declared value. Typed here and
  * downloaded as a PDF in the office's usual layout. Nothing is stored and no GST number is used.
  */
-export function CustomsInvoiceBuilder() {
+/** `panel` adds collapse and enlarge, when the page offers them. */
+export function CustomsInvoiceBuilder({ panel }: { panel?: PanelState } = {}) {
   const { showToast } = useToast();
   const [isDownloading, setIsDownloading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -159,20 +161,21 @@ export function CustomsInvoiceBuilder() {
 
   return (
     <Card className="glass-sheen">
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+      <CardHeader className="flex-row items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <ScrollText className="h-4 w-4" aria-hidden />
           </div>
-          <div>
+          <div className="min-w-0">
             <CardTitle className="text-foreground">Customs invoice</CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
               The invoice that goes with a personal shipment. Fill it in and download the PDF.
             </p>
           </div>
         </div>
+        {panel && <PanelControls title="customs invoice" bodyId="customs-builder-body" {...panel} />}
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent id="customs-builder-body" hidden={panel?.collapsed} className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="ci-no" label="Invoice no. (optional)" value={invoiceNumber} onChange={setInvoiceNumber} />
           <div className="space-y-1">

@@ -104,6 +104,42 @@ describe("GstInvoiceBuilder", () => {
     expect(onIssued).toHaveBeenCalled();
   });
 
+  it("sends the consignee's document, and stops a GSTIN that is the wrong shape", async () => {
+    post.mockClear();
+    render(<GstInvoiceBuilder customers={[]} onIssued={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Name", { selector: "#gb-bill-name" }), {
+      target: { value: "Lakshmi Narayana" },
+    });
+    fillConsignee();
+    type("Amount (₹, including GST)", "9440");
+
+    type("Document (optional)", "36AAPFS48");
+    await userEvent.click(screen.getByRole("button", { name: /Issue GST invoice/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The consignee's GSTIN should be 15 characters");
+    expect(post).not.toHaveBeenCalled();
+
+    type("Document (optional)", "36aapfs4821k1z3");
+    await userEvent.click(screen.getByRole("button", { name: /Issue GST invoice/ }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    const body = post.mock.calls[0][1] as { shipment: { consignee: Record<string, unknown> } };
+    expect(body.shipment.consignee).toMatchObject({ idLabel: "GSTIN", idNumber: "36AAPFS4821K1Z3" });
+  });
+
+  it("folds its form away when collapsed, keeping the header and its controls", async () => {
+    const onToggleCollapse = vi.fn();
+    render(
+      <GstInvoiceBuilder
+        customers={[]}
+        onIssued={vi.fn()}
+        panel={{ collapsed: true, enlarged: false, onToggleCollapse, onToggleEnlarge: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText("GST invoice builder")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Issue GST invoice/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Expand GST invoice builder" }));
+    expect(onToggleCollapse).toHaveBeenCalled();
+  });
+
   it("asks who the invoice is billed to before issuing", async () => {
     post.mockClear();
     render(<GstInvoiceBuilder customers={[]} onIssued={vi.fn()} />);

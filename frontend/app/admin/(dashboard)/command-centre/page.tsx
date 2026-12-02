@@ -117,15 +117,18 @@ export default function CommandCentrePage() {
           deltaLabel="versus the previous period"
           hint={m ? `${inr(m.spentToday)} today` : undefined}
         />
+        {/* Cash, not profit: collected money still holds the carriers' share and the GST. The
+            real profit, rate-sheet cost taken off, is on the Profit & Loss page this links to. */}
         <KpiCard
-          title={profitable ? "Profit" : "Loss"}
+          title={profitable ? "Cash left (collected − spent)" : "Cash short (collected − spent)"}
           value={inr(Math.abs(m?.profit ?? 0))}
           icon={profitable ? TrendingUp : TrendingDown}
+          href="/admin/profit-loss"
           isLoading={isLoading}
           // Off a loss the percentage means nothing a reader can use, so there is none.
           deltaPercent={m && previousProfit > 0 ? percentChange(m.profit, previousProfit) : null}
           deltaLabel="versus the previous period"
-          hint={m ? (m.marginPercent === null ? "Nothing collected to take a margin of" : `${m.marginPercent}% margin`) : undefined}
+          hint="Before carrier costs. See Profit & Loss for real profit"
         />
         <KpiCard
           title="Orders awaiting payment"

@@ -17,7 +17,11 @@ import {
   MaxLength,
   Min,
   MinLength,
+  Validate,
   ValidateNested,
+  ValidatorConstraint,
+  type ValidationArguments,
+  type ValidatorConstraintInterface,
 } from 'class-validator';
 
 /**
@@ -138,6 +142,24 @@ class ConsignorInput {
   @IsOptional() @IsString() @MaxLength(40) idNumber?: string | null;
 }
 
+/** A document number must look like a GSTIN only when the document chosen is a GSTIN. */
+@ValidatorConstraint({ name: 'gstinWhenLabelled' })
+class GstinWhenLabelled implements ValidatorConstraintInterface {
+  validate(value: unknown, args: ValidationArguments): boolean {
+    const { idLabel } = args.object as { idLabel?: string | null };
+    return (
+      idLabel !== 'GSTIN' ||
+      !value ||
+      (typeof value === 'string' &&
+        /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/i.test(value.trim()))
+    );
+  }
+
+  defaultMessage(): string {
+    return 'Consignee GSTIN must be 15 characters, e.g. 36ABCDE1234F1Z5';
+  }
+}
+
 /** Who receives it. Mirrors CustomInvoiceShipmentDto.consignee. */
 class ConsigneeInput {
   @IsString()
@@ -154,6 +176,16 @@ class ConsigneeInput {
 
   @IsOptional() @IsString() @MaxLength(40) phone?: string | null;
   @IsOptional() @IsString() @MaxLength(120) email?: string | null;
+  /** Which document the number is: "GSTIN", "PAN NO.", "VAT NO."... */
+  @IsOptional() @IsString() @MaxLength(30) idLabel?: string | null;
+
+  // Free text for most documents (every country numbers its own), but a GSTIN has one shape and
+  // a mistyped one on a tax invoice is worse than none.
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  @Validate(GstinWhenLabelled)
+  idNumber?: string | null;
 }
 
 class BillingPeriodInput {

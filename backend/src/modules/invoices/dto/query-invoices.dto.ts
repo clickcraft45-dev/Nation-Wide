@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -19,6 +20,18 @@ export class QueryInvoicesDto {
   @IsArray()
   @IsString({ each: true })
   customerIds?: string[];
+
+  /**
+   * Free-text search: invoice number, who it is billed to (name, phone, GSTIN), what it is for,
+   * or the tracking number of the order behind it.
+   */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(80)
+  q?: string;
 
   @IsOptional()
   @Type(() => Date)

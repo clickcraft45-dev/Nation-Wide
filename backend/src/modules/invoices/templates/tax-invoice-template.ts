@@ -520,6 +520,9 @@ export async function renderTaxInvoice(
           consignee.email
             ? h(Text, { key: 'em', style: s.muted }, consignee.email)
             : null,
+          consignee.idLine
+            ? h(Text, { key: 'id', style: s.muted }, consignee.idLine)
+            : null,
         ])
       : null;
   // The shipment strip: shown whenever there is a consignee or boxes to count.

@@ -10,6 +10,9 @@
  * the invoice format requires.
  */
 
+/** Used only to back-derive a manual quote's tax; see resolveChargedBreakdown. */
+export const DEFAULT_GST_PERCENT = 18;
+
 /** Two-decimal rounding, matching the pricing engine's own `round2`. */
 export function round2(value: number): number {
   return Math.round(value * 100) / 100;
