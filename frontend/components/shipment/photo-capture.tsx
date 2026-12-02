@@ -112,7 +112,9 @@ export function PickupPhotos({
       const files: File[] = [];
       for (const file of picked) files.push(await compressImage(file));
       if (files.some((f) => f.size > MAX_UPLOAD_BYTES)) {
-        setError("That photo is too large to send. Retake it at a lower resolution.");
+        setError(
+          "This phone couldn't shrink that photo, and it is over 30 MB. Turn off the camera's high-resolution mode (108 MP or 200 MP) and take it again.",
+        );
         return;
       }
       setBusy(files.length > 1 ? `Uploading ${files.length} photos…` : "Uploading…");
