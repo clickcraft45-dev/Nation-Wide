@@ -75,6 +75,11 @@ export interface TrackingResultDto {
    * this existed do not carry it.
    */
   redirectUrl?: string | null;
+  /**
+   * With redirectUrl: the number to paste into that carrier's tracking page (the forwarding
+   * number when there is one, else the AWB staff mapped).
+   */
+  redirectTrackingNumber?: string | null;
 }
 
 /**

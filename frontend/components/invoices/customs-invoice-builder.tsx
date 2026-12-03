@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Download, ScrollText } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Download, PenLine, ScrollText } from "lucide-react";
 import {
   customsInvoiceDefaultDeclaration,
   CUSTOMS_INVOICE_DEFAULT_TERMS,
@@ -42,6 +42,10 @@ export interface CustomsInvoicePrefill {
   consigneeCountry?: string;
   consigneePhone?: string;
   boxes?: BoxForm[];
+  /** The pickup, so the customer's signature from it is printed in the signature box. */
+  pickupId?: string | null;
+  /** Who signed at the pickup and when; null when they have not signed. */
+  signature?: { signedByName: string; signedAt: string } | null;
 }
 
 /** A labelled text input, laid out the same everywhere in this form. */
@@ -136,6 +140,7 @@ export function CustomsInvoiceBuilder({
   const boxWeight = boxesWeight(boxes);
   const grandTotal = boxesValue(boxes);
   const weightShown = totalWeight.trim() ? num(totalWeight) : boxWeight;
+  const signature = prefill?.signature ?? null;
 
   function validate(): Problem | null {
     if (consignorName.trim().length < 2)
@@ -226,6 +231,7 @@ export function CustomsInvoiceBuilder({
       totalWeightKg: totalWeight.trim() ? num(totalWeight) : null,
       boxes: toBoxesPayload(boxes),
       declaration: declaration.trim() || null,
+      ...(signature && prefill?.pickupId ? { pickupId: prefill.pickupId } : {}),
     };
 
     setIsDownloading(true);
@@ -462,6 +468,18 @@ export function CustomsInvoiceBuilder({
 
       {totals}
       {problemNote}
+
+      <p className="flex items-start gap-2 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground">
+        <PenLine className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        {signature ? (
+          <span>
+            The signature <span className="font-medium text-foreground">{signature.signedByName}</span> gave at
+            pickup on {new Date(signature.signedAt).toLocaleDateString("en-IN")} is printed in the signature box.
+          </span>
+        ) : (
+          <span>No signature was taken at pickup, so the signature box is left blank to sign by hand.</span>
+        )}
+      </p>
 
       <p className="text-xs text-muted-foreground">
         Nothing is saved. Closing this window discards the invoice, so download it before you close.

@@ -51,6 +51,21 @@ describe('publicTracking', () => {
     expect(publicTracking(dto).redirectUrl).toBeNull();
   });
 
+  it('gives the number to paste only alongside an Others link', () => {
+    const link = 'https://track.example-carrier.in/';
+    expect(
+      publicTracking({
+        ...dto,
+        redirectUrl: link,
+        redirectTrackingNumber: 'AB123',
+      }).redirectTrackingNumber,
+    ).toBe('AB123');
+    expect(
+      publicTracking({ ...dto, redirectTrackingNumber: 'AB123' })
+        .redirectTrackingNumber,
+    ).toBeNull();
+  });
+
   it('gives the same answer when applied twice', () => {
     expect(publicTracking(publicTracking(dto))).toEqual(publicTracking(dto));
   });

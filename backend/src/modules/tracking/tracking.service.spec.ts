@@ -320,6 +320,7 @@ describe('TrackingService', () => {
       lastUpdated: null,
       events: [],
       redirectUrl: null,
+      redirectTrackingNumber: null,
     });
     expect(providerRegistry.resolve).not.toHaveBeenCalled();
     expect(redis.cacheSet).not.toHaveBeenCalled();
@@ -355,6 +356,8 @@ describe('TrackingService', () => {
     const result = await service.getStatus('NW-1');
 
     expect(result.redirectUrl).toBe('https://www.aramex.com/track');
+    // The number they paste into Aramex's page.
+    expect(result.redirectTrackingNumber).toBe('AB123456');
     expect(providerRegistry.resolve).not.toHaveBeenCalled();
   });
 

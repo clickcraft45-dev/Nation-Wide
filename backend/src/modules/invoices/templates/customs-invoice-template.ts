@@ -35,6 +35,26 @@ const total = (n: number) =>
 const kg3 = (n: number) => n.toFixed(3);
 const kg2 = (n: number) => n.toFixed(2);
 
+/** The customer's signature from the pickup, printed in the signature box. */
+export interface CustomsSignature {
+  /** PNG, dark strokes on white. */
+  image: Buffer;
+  signedByName: string;
+  signedAt: Date;
+}
+
+/** The day in India, as dd-mm-yyyy: a signature at 1 am IST is that day, not the UTC day before. */
+function dmyIndia(at: Date): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('day')}-${get('month')}-${get('year')}`;
+}
+
 /** "2026-06-11" -> "11-06-2026", as the office writes it. */
 function dmy(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
@@ -43,8 +63,9 @@ function dmy(iso: string): string {
 
 export async function renderCustomsInvoice(
   input: CustomsInvoiceDto,
+  signature: CustomsSignature | null = null,
 ): Promise<ReactElement> {
-  const { Document, Page, Text, View, StyleSheet, Font } =
+  const { Document, Page, Text, View, Image, StyleSheet, Font } =
     await import('@react-pdf/renderer');
   ensureFontRegistered(Font);
 
@@ -334,6 +355,28 @@ export async function renderCustomsInvoice(
           minHeight: 64,
         },
       },
+      ...(signature
+        ? [
+            h(Image, {
+              src: signature.image,
+              style: {
+                height: 44,
+                objectFit: 'contain',
+                marginHorizontal: 8,
+                marginTop: 4,
+              },
+            }),
+            t(
+              [
+                signature.signedByName.toUpperCase(),
+                dmyIndia(signature.signedAt),
+              ]
+                .filter(Boolean)
+                .join('  '),
+              [s.center, s.bold],
+            ),
+          ]
+        : []),
       t('Signature & Date', s.center),
     ),
   );

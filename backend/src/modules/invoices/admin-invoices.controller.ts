@@ -56,7 +56,10 @@ export class AdminInvoicesController {
     @Body() dto: CustomsInvoiceInput,
     @Res() res: Response,
   ): Promise<void> {
-    const buffer = await this.pdfService.renderCustoms(dto);
+    const signature = dto.pickupId
+      ? await this.invoices.customsSignature(dto.pickupId)
+      : null;
+    const buffer = await this.pdfService.renderCustoms(dto, signature);
     const name = dto.consigneeName
       .replace(/[^A-Za-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');

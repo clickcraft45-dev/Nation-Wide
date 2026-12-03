@@ -7,7 +7,10 @@ import {
   type InvoiceExtras,
 } from './templates/tax-invoice-template';
 import { renderFreightBill } from './templates/freight-bill-template';
-import { renderCustomsInvoice } from './templates/customs-invoice-template';
+import {
+  renderCustomsInvoice,
+  type CustomsSignature,
+} from './templates/customs-invoice-template';
 import { renderInvoiceStatement } from './templates/invoice-statement-template';
 import type {
   CustomsInvoiceDto,
@@ -64,9 +67,12 @@ export class InvoicePdfService {
   }
 
   /** A customs invoice for a personal shipment. Rendered on demand, never stored or numbered. */
-  async renderCustoms(input: CustomsInvoiceDto): Promise<Buffer> {
+  async renderCustoms(
+    input: CustomsInvoiceDto,
+    signature: CustomsSignature | null = null,
+  ): Promise<Buffer> {
     const { renderToBuffer } = await import('@react-pdf/renderer');
-    const document = await renderCustomsInvoice(input);
+    const document = await renderCustomsInvoice(input, signature);
     return renderToBuffer(document as Parameters<typeof renderToBuffer>[0]);
   }
 }

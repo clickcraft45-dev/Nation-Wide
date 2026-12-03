@@ -24,6 +24,10 @@ export function publicTracking(
     consigneeName: maskName(dto.consigneeName),
     consigneePhone: maskPhone(dto.consigneePhone),
     redirectUrl: dto.redirectUrl ?? null,
+    // Only for an "Others" carrier, where the visitor has to paste it into that carrier's page.
+    redirectTrackingNumber: dto.redirectUrl
+      ? (dto.redirectTrackingNumber ?? null)
+      : null,
   };
 }
 

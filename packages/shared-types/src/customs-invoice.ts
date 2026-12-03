@@ -53,6 +53,12 @@ export interface CustomsInvoiceDto {
   boxes: CustomsInvoiceBoxDto[];
   /** The declaration under the total, one line per row. */
   declaration?: string | null;
+  /**
+   * The pickup this parcel was collected on. When given, the customer's signature taken at the
+   * pickup is printed in the signature box with the date they signed. Left out, the box is blank
+   * to be signed by hand.
+   */
+  pickupId?: string | null;
 }
 
 export const CUSTOMS_INVOICE_DEFAULT_TERMS = "FOR PERSONAL USE";

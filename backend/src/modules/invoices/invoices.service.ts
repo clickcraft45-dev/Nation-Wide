@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -45,6 +46,7 @@ import {
 } from './gst';
 import { gstStateCode, isIntraStateSupply } from './indian-states';
 import { InvoicePdfService } from './invoice-pdf.service';
+import type { CustomsSignature } from './templates/customs-invoice-template';
 import { dialablePhone } from '../../common/utils/phone.util';
 import type { InvoiceBranding } from './templates/tax-invoice-template';
 import type { UpdateInvoiceDto } from './dto/update-invoice.dto';
@@ -1207,6 +1209,35 @@ export class InvoicesService {
     const invoice = await this.prisma.invoice.findUnique({ where: { id } });
     if (!invoice) throw new NotFoundException(`Invoice ${id} not found`);
     return invoice;
+  }
+
+  /**
+   * The signature the customer gave at a pickup, for the customs invoice's signature box. Null
+   * when they have not signed. A signature that is on record but cannot be read fails the
+   * request rather than printing a blank box the office would take for a signed one.
+   */
+  async customsSignature(pickupId: string): Promise<CustomsSignature | null> {
+    const pickup = await this.prisma.pickupRequest.findUnique({
+      where: { id: pickupId },
+      select: { signatureKey: true, signedByName: true, signedAt: true },
+    });
+    if (!pickup) throw new NotFoundException('Pickup not found');
+    if (!pickup.signatureKey || !pickup.signedAt) return null;
+    try {
+      const image = await this.storage.get(pickup.signatureKey);
+      return {
+        image,
+        signedByName: pickup.signedByName ?? '',
+        signedAt: pickup.signedAt,
+      };
+    } catch (err) {
+      this.logger.error(
+        `Customer signature ${pickup.signatureKey} could not be read: ${String(err)}`,
+      );
+      throw new ServiceUnavailableException(
+        "Couldn't load the customer's signature. Try again.",
+      );
+    }
   }
 
   async readPdf(id: string): Promise<{ buffer: Buffer; filename: string }> {

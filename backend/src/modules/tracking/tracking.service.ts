@@ -47,6 +47,7 @@ type ShipmentDetails = Pick<
   | 'items'
   | 'carrier'
   | 'redirectUrl'
+  | 'redirectTrackingNumber'
 >;
 
 @Injectable()
@@ -93,6 +94,9 @@ export class TrackingService {
           externalTrackingNumber.externalTrackingNumber,
         )
       : NO_FORWARDING;
+    const isOther =
+      Boolean(externalTrackingNumber) &&
+      shipment.provider.code === OTHER_PROVIDER_CODE;
     const details: ShipmentDetails = {
       customerName: shipment.order.customer.name,
       consigneeName: shipment.order.quote?.destName ?? null,
@@ -112,11 +116,16 @@ export class TrackingService {
         : null,
       // An "Others" carrier: no feed to ask, so the tracking page sends the visitor to the link
       // staff saved with the AWB.
-      redirectUrl:
-        externalTrackingNumber && shipment.provider.code === OTHER_PROVIDER_CODE
-          ? (otherCarrierFrom(externalTrackingNumber.rawMetadata)
-              ?.trackingUrl ?? null)
-          : null,
+      redirectUrl: isOther
+        ? (otherCarrierFrom(externalTrackingNumber?.rawMetadata)?.trackingUrl ??
+          null)
+        : null,
+      // What the visitor pastes into that page.
+      redirectTrackingNumber: isOther
+        ? (forwarding.forwardingNumber ??
+          externalTrackingNumber?.externalTrackingNumber ??
+          null)
+        : null,
     };
 
     if (!externalTrackingNumber) {

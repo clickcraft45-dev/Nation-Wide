@@ -84,6 +84,10 @@ export function customsPrefill(
     consigneeCountry: country ? countryName(country).toUpperCase() : "",
     consigneePhone: r?.phone ?? c?.phone ?? "",
     boxes: boxesFrom(pickup),
+    pickupId: pickup?.id ?? null,
+    signature: pickup?.signature
+      ? { signedByName: pickup.signature.signedByName, signedAt: pickup.signature.signedAt }
+      : null,
   };
 }
 

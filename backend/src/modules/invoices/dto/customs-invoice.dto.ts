@@ -145,4 +145,10 @@ export class CustomsInvoiceInput {
   @IsString()
   @MaxLength(2000)
   declaration?: string | null;
+
+  /** Print the signature the customer gave at this pickup. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  pickupId?: string | null;
 }
