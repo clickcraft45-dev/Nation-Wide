@@ -24,6 +24,7 @@ import { OrderPaymentCard } from "@/components/orders/order-payment-card";
 import { OrderDocumentsCard } from "@/components/orders/order-documents-card";
 import { AwbHistoryCard } from "@/components/orders/awb-history-card";
 import { AwbBookingCard } from "@/components/orders/awb-booking-card";
+import { OrderCustomsInvoice } from "@/components/orders/order-customs-invoice";
 
 export default function AdminOrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -94,7 +95,7 @@ export default function AdminOrderDetailPage() {
 
       {!isLoading && !error && order && (
         <>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-xl font-semibold text-foreground">
                 Order {order.id.slice(0, 8)}
@@ -103,7 +104,10 @@ export default function AdminOrderDetailPage() {
                 Created {new Date(order.createdAt).toLocaleString()}
               </p>
             </div>
-            <OrderStatusBadge status={order.status} />
+            <div className="flex items-center gap-3">
+              <OrderStatusBadge status={order.status} />
+              <OrderCustomsInvoice order={order} customer={customer} pickup={pickup} />
+            </div>
           </div>
 
 

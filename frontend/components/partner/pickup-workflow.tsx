@@ -562,7 +562,11 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
   // Completing waits for the customer's signature, given for the price being charged now.
   const signedForPrice = !!pickup.signature && !pickup.signature.stale;
   const canReject = !isTerminal;
-  const kycReady = pickup.kycDocument !== null && pickup.kycPhotos.length > 0;
+  // An Aadhaar also needs the address printed on it: it becomes the customer's permanent address.
+  const kycReady =
+    pickup.kycDocument !== null &&
+    (pickup.kycDocument.type !== "AADHAAR" || Boolean(pickup.kycDocument.address)) &&
+    pickup.kycPhotos.length > 0;
   const photosReady = kycReady && pickup.parcelPhotos.length > 0;
   const calendarUrl = mode === "partner" ? googleCalendarUrl(pickup) : null;
   const step: Step = !pickup.arrivedAt
@@ -1108,7 +1112,9 @@ export function PickupWorkflow({ id, mode }: { id: string; mode: "partner" | "ad
                 <p className="text-center text-xs text-muted-foreground">
                   {!pickup.kycDocument
                     ? "Save the shipper's ID document type and number to continue."
-                    : pickup.kycPhotos.length === 0
+                    : pickup.kycDocument.type === "AADHAAR" && !pickup.kycDocument.address
+                      ? "Save the address printed on the Aadhaar card to continue."
+                      : pickup.kycPhotos.length === 0
                       ? "Add a photo of the ID document to continue."
                       : "Add a photo of the parcel to continue."}
                 </p>

@@ -196,7 +196,7 @@ export function Barcode({ value, height }: { value: string; height: number }) {
   );
 }
 
-function countryName(code: string): string {
+export function countryName(code: string): string {
   if (!code) return "";
   if (!/^[A-Za-z]{2}$/.test(code)) return code;
   try {

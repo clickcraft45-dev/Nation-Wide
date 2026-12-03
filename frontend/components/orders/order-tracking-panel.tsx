@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type {
   ShipmentSummaryDto,
-  TrackingResultDto,
+  PublicTrackingResultDto,
 } from "@nationwide/shared-types";
 import { apiClient } from "@/lib/api-client";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -34,7 +34,7 @@ export function OrderTrackingPanel({
   const [selectedId, setSelectedId] = useState<string | null>(
     shipments[0]?.id ?? null,
   );
-  const [result, setResult] = useState<TrackingResultDto | null>(null);
+  const [result, setResult] = useState<PublicTrackingResultDto | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +54,7 @@ export function OrderTrackingPanel({
     setError(null);
 
     apiClient
-      .get<TrackingResultDto>(`/tracking/${encodeURIComponent(trackingNumber)}`)
+      .get<PublicTrackingResultDto>(`/tracking/${encodeURIComponent(trackingNumber)}`)
       .then((res) => {
         if (!cancelled) setResult(res);
       })

@@ -153,6 +153,23 @@ export const KYC_DOCUMENT_LABELS: Record<KycDocumentType, string> = {
 export interface KycDocumentDto {
   type: KycDocumentType;
   number: string;
+  /**
+   * The address printed on the document, saved as the customer's permanent address. Required
+   * for Aadhaar; optional for the others. Left out, the address on file is kept.
+   */
+  address?: string | null;
+}
+
+/** Most characters a permanent address taken off an ID document may run to. */
+export const MAX_PERMANENT_ADDRESS_LENGTH = 500;
+
+/** Why the document's address cannot be saved, or null when it can. */
+export function kycAddressProblem(type: KycDocumentType, address: string | null | undefined): string | null {
+  const value = (address ?? "").trim();
+  if (type === "AADHAAR" && value.length === 0) return "Enter the address printed on the Aadhaar card.";
+  if (value.length > 0 && value.length < 10) return "That address looks too short. Enter it as printed on the document.";
+  if (value.length > MAX_PERMANENT_ADDRESS_LENGTH) return `Keep the address under ${MAX_PERMANENT_ADDRESS_LENGTH} characters.`;
+  return null;
 }
 
 export const PICKUP_PHOTO_KINDS = ["KYC", "PARCEL", "PAYMENT"] as const;

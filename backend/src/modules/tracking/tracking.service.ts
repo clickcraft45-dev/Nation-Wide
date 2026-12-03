@@ -7,10 +7,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import type {
-  ShipmentItemDto,
-  TrackingResultDto,
-  TrackingStatusCode,
+import {
+  OTHER_PROVIDER_CODE,
+  type ShipmentItemDto,
+  type TrackingResultDto,
+  type TrackingStatusCode,
 } from '@nationwide/shared-types';
 import { PrismaService } from '../../database/prisma.service';
 import { ReviewsService } from '../reviews/reviews.service';
@@ -21,6 +22,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { templateForTrackingStatus } from '../notifications/templates';
 import { trackingCacheKey } from './tracking-cache-key';
 import { carrierTrackingUrl } from './carrier-tracking-url';
+import { otherCarrierFrom } from '../shipments/other-carrier';
 
 const DEFAULT_PROVIDER_TIMEOUT_MS = 6000;
 const DEFAULT_ACTIVE_TTL_SECONDS = 300;
@@ -39,7 +41,12 @@ const NO_FORWARDING = {
  *  on the live path, the cached path and the stale-data fallback. */
 type ShipmentDetails = Pick<
   TrackingResultDto,
-  'customerName' | 'consigneeName' | 'consigneePhone' | 'items' | 'carrier'
+  | 'customerName'
+  | 'consigneeName'
+  | 'consigneePhone'
+  | 'items'
+  | 'carrier'
+  | 'redirectUrl'
 >;
 
 @Injectable()
@@ -103,12 +110,30 @@ export class TrackingService {
             ...forwarding,
           }
         : null,
+      // An "Others" carrier: no feed to ask, so the tracking page sends the visitor to the link
+      // staff saved with the AWB.
+      redirectUrl:
+        externalTrackingNumber && shipment.provider.code === OTHER_PROVIDER_CODE
+          ? (otherCarrierFrom(externalTrackingNumber.rawMetadata)
+              ?.trackingUrl ?? null)
+          : null,
     };
 
     if (!externalTrackingNumber) {
       // Shipment exists, but no carrier tracking number has been mapped yet (Section 3: staff
       // maps this manually, or a future real adapter's createShipment() call would set it).
       return this.buildDto(internalTrackingNumber, details, null, null, []);
+    }
+
+    if (details.redirectUrl) {
+      // Nothing to sync: what we hold is any status staff set by hand, and the link.
+      const dto = await this.buildDtoFromDb(
+        internalTrackingNumber,
+        details,
+        shipment.id,
+      );
+      await this.cacheResult(cacheKey, dto);
+      return dto;
     }
 
     const correlationId = randomUUID();

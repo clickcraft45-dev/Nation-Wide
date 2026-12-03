@@ -203,6 +203,9 @@ model Customer {
   /// photos are the customer's KYC rows in pickup_photos.
   kycDocumentType    String?  @map("kyc_document_type")
   kycDocumentNumber  String?  @map("kyc_document_number")
+  /// The address printed on the customer's ID document (Aadhaar), taken down by the pickup
+  /// partner with the document number. Kept apart from `address`, which the customer edits.
+  permanentAddress   String?  @map("permanent_address")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 

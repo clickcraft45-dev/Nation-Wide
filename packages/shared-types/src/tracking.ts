@@ -69,7 +69,19 @@ export interface TrackingResultDto {
   // even if this particular response came from a fallback after a failed live call
   lastUpdated: string | null; // ISO 8601
   events: TrackingEventDto[];
+  /**
+   * Set when the AWB was mapped to an "Others" carrier: the tracking link staff saved for it.
+   * The tracking page sends the visitor straight there. Optional because answers cached before
+   * this existed do not carry it.
+   */
+  redirectUrl?: string | null;
 }
+
+/**
+ * What the public tracking endpoint answers with. The carrier behind the shipment and the
+ * parcel's contents stay off it: the customer deals with NationWide, not the reseller.
+ */
+export type PublicTrackingResultDto = Omit<TrackingResultDto, "carrier" | "items">;
 
 /** How many shipments one tracking search may ask about at once. */
 export const MAX_TRACKING_BATCH = 30;
@@ -78,7 +90,7 @@ export const MAX_TRACKING_BATCH = 30;
 export interface TrackingBatchItemDto {
   /** The number as it was asked for. */
   reference: string;
-  result: TrackingResultDto | null;
+  result: PublicTrackingResultDto | null;
   /** NOT_FOUND: no shipment has this number. UNAVAILABLE: the lookup failed; try again later. */
   error: "NOT_FOUND" | "UNAVAILABLE" | null;
 }

@@ -1,5 +1,6 @@
 import type { OrderDto } from '@nationwide/shared-types';
 import type { OrderWithShipments } from './orders.service';
+import { otherCarrierFrom } from '../shipments/other-carrier';
 
 // The DTO boundary orders.controller.ts/admin-orders.controller.ts were missing — without this,
 // every list/detail response returned the raw Prisma entity, which includes
@@ -103,6 +104,10 @@ export function toOrderDto(order: OrderWithShipments): OrderDto {
       externalTrackingNumber:
         s.externalTrackingNumbers.find((e) => e.providerId === s.providerId)
           ?.externalTrackingNumber ?? null,
+      otherCarrier: otherCarrierFrom(
+        s.externalTrackingNumbers.find((e) => e.providerId === s.providerId)
+          ?.rawMetadata,
+      ),
     })),
   };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TrackingBatchItemDto, TrackingResultDto } from "@nationwide/shared-types";
+import type { TrackingBatchItemDto, PublicTrackingResultDto } from "@nationwide/shared-types";
 import { MAX_TRACKING_BATCH } from "@nationwide/shared-types";
 import { apiClient, ApiError } from "@/lib/api-client";
 
@@ -22,7 +22,7 @@ export function useTrackingLookup({
   onFound,
 }: {
   /** Called with every shipment that resolved: for the "recently tracked" list. */
-  onFound?: (result: TrackingResultDto) => void;
+  onFound?: (result: PublicTrackingResultDto) => void;
 } = {}) {
   const [state, setState] = useState<TrackingLookupState>({ status: "idle" });
   const seq = useRef(0);
@@ -41,7 +41,7 @@ export function useTrackingLookup({
       if (numbers.length === 1) {
         const reference = numbers[0];
         try {
-          const result = await apiClient.get<TrackingResultDto>(`/tracking/${encodeURIComponent(reference)}`);
+          const result = await apiClient.get<PublicTrackingResultDto>(`/tracking/${encodeURIComponent(reference)}`);
           items = [{ reference, result, error: null }];
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 404)) throw e;

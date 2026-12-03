@@ -12,6 +12,7 @@ import {
   isPickupSlotOpen,
   localDateIso,
   MAX_PHOTOS_PER_KIND,
+  kycAddressProblem,
   kycNumberProblem,
   normalizeKycNumber,
   type B2bOrderResultDto,
@@ -84,6 +85,7 @@ const withDetails = {
         phone: true,
         kycDocumentType: true,
         kycDocumentNumber: true,
+        permanentAddress: true,
         // The customer's own: taken on an earlier pickup, they carry over to this one.
         photos: { where: { kind: 'KYC' as const }, ...photoSummary },
       },
@@ -1855,6 +1857,14 @@ export class PickupRequestsService {
         "Enter the customer's ID document type and number before verifying the parcel",
       );
     }
+    if (
+      pickupRequest.customer.kycDocumentType === 'AADHAAR' &&
+      !pickupRequest.customer.permanentAddress
+    ) {
+      throw new BadRequestException(
+        "Enter the address on the customer's Aadhaar before verifying the parcel",
+      );
+    }
     if (pickupRequest.customer.photos.length === 0) {
       throw new BadRequestException(
         "Add a photo of the customer's ID document before verifying the parcel",
@@ -2763,11 +2773,20 @@ export class PickupRequestsService {
     );
     const problem = kycNumberProblem(dto.type, dto.number);
     if (problem) throw new BadRequestException(problem);
+    // The address printed on the document becomes the customer's permanent address. Left out,
+    // the one already on file stands (and must exist for Aadhaar).
+    const address = dto.address?.trim() || null;
+    const addressProblem = kycAddressProblem(
+      dto.type,
+      address ?? pickupRequest.customer.permanentAddress,
+    );
+    if (addressProblem) throw new BadRequestException(addressProblem);
     await this.prisma.customer.update({
       where: { id: pickupRequest.customerId },
       data: {
         kycDocumentType: dto.type,
         kycDocumentNumber: normalizeKycNumber(dto.number),
+        ...(address ? { permanentAddress: address } : {}),
       },
     });
     await this.prisma.auditLog.create({
@@ -2780,6 +2799,8 @@ export class PickupRequestsService {
         before: { type: pickupRequest.customer.kycDocumentType },
         after: {
           type: dto.type,
+          // Whether the address changed, never the address itself: it is on the customer row.
+          permanentAddressSet: Boolean(address),
           pickupRequestId: id,
           source: backOffice ? 'admin-back-office' : 'pickup',
         },

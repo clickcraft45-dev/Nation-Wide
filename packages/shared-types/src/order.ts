@@ -1,3 +1,5 @@
+import type { OtherCarrierDto } from "./provider";
+
 export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"] as const;
 
 export type OrderStatusCode = (typeof ORDER_STATUSES)[number];
@@ -21,6 +23,8 @@ export interface ShipmentSummaryDto {
    * the admin Orders list's mapped/unmapped filter splits on.
    */
   externalTrackingNumber: string | null;
+  /** For an AWB mapped to the "Others" carrier: the name and tracking link staff entered. */
+  otherCarrier?: OtherCarrierDto | null;
 }
 
 /** One part of a payment taken more than one way: cash, UPI or a bank transfer. */

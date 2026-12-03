@@ -9,6 +9,7 @@ import {
 } from 'class-validator';
 import {
   KYC_DOCUMENT_TYPES,
+  MAX_PERMANENT_ADDRESS_LENGTH,
   MAX_PHOTOS_PER_UPLOAD,
   PICKUP_PHOTO_KINDS,
   type KycDocumentType,
@@ -43,4 +44,13 @@ export class KycDocumentDto {
   @IsString()
   @MaxLength(40)
   number!: string;
+
+  /** The address printed on the document: the customer's permanent address. Required for Aadhaar. */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
+  )
+  @IsString()
+  @MaxLength(MAX_PERMANENT_ADDRESS_LENGTH)
+  address?: string;
 }

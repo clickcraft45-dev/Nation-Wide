@@ -38,6 +38,9 @@ const TRACKING_STATUSES = [
 // others are rate-only today and get a ShippingProvider row when an adapter exists for them.
 const SHIPPING_PROVIDERS = [
   { code: 'ICL', name: 'ICL', adapterClass: 'ICLShippingProviderAdapter' },
+  // A carrier with no integration: staff map the AWB with that carrier's tracking link, and
+  // tracking it on our site redirects there. No scans are fetched for it.
+  { code: 'OTHER', name: 'Others', adapterClass: 'ManualAdapter' },
 ];
 
 // Pricing providers — the entities that own zones and rate cards.

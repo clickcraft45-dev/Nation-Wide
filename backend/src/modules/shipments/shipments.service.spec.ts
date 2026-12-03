@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ShipmentsService } from './shipments.service';
 
 const baseShipmentDetail = {
@@ -145,6 +149,48 @@ describe('ShipmentsService', () => {
   });
 
   describe('mapExternalTrackingNumber', () => {
+    it('keeps the Others tracking link on the mapping and drops the cached tracking answer', async () => {
+      prisma.shippingProvider.findUnique.mockResolvedValue({
+        id: 'provider-other',
+        code: 'OTHER',
+      });
+      await service.mapExternalTrackingNumber(
+        'NW-1',
+        'provider-other',
+        'AB123456',
+        'actor-1',
+        { name: 'Aramex', trackingUrl: 'https://www.aramex.com/track' },
+      );
+      const rawMetadata = {
+        otherCarrierName: 'Aramex',
+        otherCarrierTrackingUrl: 'https://www.aramex.com/track',
+      };
+      expect(prisma.externalTrackingNumber.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: { externalTrackingNumber: 'AB123456', rawMetadata },
+          create: expect.objectContaining({ rawMetadata }) as unknown,
+        }),
+      );
+      expect(redis.cacheDel).toHaveBeenCalled();
+    });
+
+    it('refuses an Others AWB without its tracking link', async () => {
+      prisma.shippingProvider.findUnique.mockResolvedValue({
+        id: 'provider-other',
+        code: 'OTHER',
+      });
+      await expect(
+        service.mapExternalTrackingNumber(
+          'NW-1',
+          'provider-other',
+          'AB123456',
+          'actor-1',
+          { name: 'Aramex' },
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.externalTrackingNumber.upsert).not.toHaveBeenCalled();
+    });
+
     it('creates a new mapping, resets status, and writes an audit log when none exists yet', async () => {
       await service.mapExternalTrackingNumber(
         'NW-1',

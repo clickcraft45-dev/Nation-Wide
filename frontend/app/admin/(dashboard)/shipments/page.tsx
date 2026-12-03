@@ -6,9 +6,9 @@ import { History, RefreshCw, X } from "lucide-react";
 import type {
   ShipmentAdminDetailDto,
   ShippingProviderDto,
-  TrackingResultDto,
+  PublicTrackingResultDto,
 } from "@nationwide/shared-types";
-import { apiClient, ApiError } from "@/lib/api-client";
+import { apiClient, ApiError, errorMessage } from "@/lib/api-client";
 import { useToast } from "@/components/ui/toast";
 import { InvoiceReviewDialog } from "@/components/invoices/invoice-review-dialog";
 import { awbInvoiceNotice } from "@/components/invoices/awb-invoice-notice";
@@ -16,7 +16,10 @@ import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/page-state";
 import { ShipmentLookupForm } from "@/features/admin/ShipmentLookupForm";
 import { ShipmentDetailPanel } from "@/features/admin/ShipmentDetailPanel";
-import { MapTrackingNumberForm } from "@/features/admin/MapTrackingNumberForm";
+import {
+  MapTrackingNumberForm,
+  type OtherCarrierInput,
+} from "@/features/admin/MapTrackingNumberForm";
 import { OverrideStatusForm, type OverrideInput } from "@/features/admin/OverrideStatusForm";
 import {
   clearTrackingHistory,
@@ -87,7 +90,7 @@ function AdminShipmentsPageInner() {
     if (!trackingNumber) return;
     setIsRefreshing(true);
     try {
-      await apiClient.get<TrackingResultDto>(`/tracking/${trackingNumber}`);
+      await apiClient.get<PublicTrackingResultDto>(`/tracking/${trackingNumber}`);
       await loadShipment(trackingNumber);
       showToast({ variant: "success", title: "Tracking refreshed" });
     } catch {
@@ -97,13 +100,17 @@ function AdminShipmentsPageInner() {
     }
   }
 
-  async function handleMap(providerId: string, externalTrackingNumber: string) {
+  async function handleMap(
+    providerId: string,
+    externalTrackingNumber: string,
+    other?: OtherCarrierInput,
+  ) {
     if (!trackingNumber) return;
     setIsMutating(true);
     try {
       const data = await apiClient.post<ShipmentAdminDetailDto>(
         `/admin/shipments/${trackingNumber}/external-tracking-number`,
-        { providerId, externalTrackingNumber },
+        { providerId, externalTrackingNumber, ...other },
       );
       setShipment(data);
       const notice = awbInvoiceNotice(externalTrackingNumber, data.invoiceDelivery);
@@ -115,7 +122,7 @@ function AdminShipmentsPageInner() {
         title:
           e instanceof ApiError && e.status === 409
             ? "That AWB is already assigned to another shipment."
-            : "Failed to map the tracking number",
+            : errorMessage(e, "Failed to map the tracking number"),
       });
     } finally {
       setIsMutating(false);

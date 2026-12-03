@@ -24,6 +24,7 @@ const PUBLIC_CUSTOMER_SELECT = {
   alternatePhone: true,
   email: true,
   address: true,
+  permanentAddress: true,
   isB2b: true,
   isActive: true,
   consentGivenAt: true,

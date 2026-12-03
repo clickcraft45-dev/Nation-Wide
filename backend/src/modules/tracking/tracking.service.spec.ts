@@ -319,9 +319,43 @@ describe('TrackingService', () => {
       currentStatusLabel: 'Tracking not yet available',
       lastUpdated: null,
       events: [],
+      redirectUrl: null,
     });
     expect(providerRegistry.resolve).not.toHaveBeenCalled();
     expect(redis.cacheSet).not.toHaveBeenCalled();
+  });
+
+  it('answers an Others AWB with its tracking link, without asking any carrier', async () => {
+    prisma.shipment.findUnique.mockResolvedValue({
+      ...baseShipment,
+      provider: {
+        ...baseShipment.provider,
+        code: 'OTHER',
+        name: 'Others',
+        adapterClass: 'ManualAdapter',
+      },
+      externalTrackingNumbers: [
+        {
+          id: 'etn-other',
+          providerId: 'provider-1',
+          externalTrackingNumber: 'AB123456',
+          rawMetadata: {
+            otherCarrierName: 'Aramex',
+            otherCarrierTrackingUrl: 'https://www.aramex.com/track',
+          },
+        },
+      ],
+    });
+    prisma.shipment.findUniqueOrThrow.mockResolvedValue({
+      currentStatus: null,
+      lastSyncedAt: null,
+    });
+    prisma.trackingEvent.findMany.mockResolvedValue([]);
+
+    const result = await service.getStatus('NW-1');
+
+    expect(result.redirectUrl).toBe('https://www.aramex.com/track');
+    expect(providerRegistry.resolve).not.toHaveBeenCalled();
   });
 
   it('names the sender, its contents, and a deep link to the carrier page for the mapped AWB', async () => {

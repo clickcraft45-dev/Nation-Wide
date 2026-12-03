@@ -42,6 +42,10 @@ export class AdminShipmentsController {
       dto.providerId,
       dto.externalTrackingNumber,
       user.sub,
+      {
+        name: dto.otherCarrierName,
+        trackingUrl: dto.otherCarrierTrackingUrl,
+      },
     );
     const invoiceDelivery = await this.invoicesService.sendAfterAwbMapped(
       internalTrackingNumber,

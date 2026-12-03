@@ -132,6 +132,7 @@ export function toPickupRequestDto(
         ? {
             type: pickupRequest.customer.kycDocumentType as KycDocumentType,
             number: pickupRequest.customer.kycDocumentNumber,
+            address: pickupRequest.customer.permanentAddress ?? null,
           }
         : null,
     // Labels only. The photos themselves go out solely as short-lived links, on request.

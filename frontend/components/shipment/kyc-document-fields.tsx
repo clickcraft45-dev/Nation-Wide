@@ -5,6 +5,8 @@ import { CheckCircle2 } from "lucide-react";
 import {
   KYC_DOCUMENT_LABELS,
   KYC_DOCUMENT_TYPES,
+  MAX_PERMANENT_ADDRESS_LENGTH,
+  kycAddressProblem,
   kycNumberProblem,
   normalizeKycNumber,
   type KycDocumentDto,
@@ -18,9 +20,13 @@ import { Input, Label, FieldError } from "@/components/ui/input";
 const SELECT_CLASS =
   "w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
+/** One line, single-spaced: how an address typed over several lines is stored. */
+const tidyAddress = (value: string) => value.trim().replace(/\s+/g, " ");
+
 /**
- * Which identity document the shipper showed, and its number: what customs reads off the
- * invoice. Kept on the customer, so a returning customer's is already filled in.
+ * Which identity document the shipper showed, its number, and the address printed on it: what
+ * customs reads off the invoice. The address is saved as the customer's permanent address
+ * (required for Aadhaar). Kept on the customer, so a returning customer's is already filled in.
  */
 export function KycDocumentFields({
   pickupId,
@@ -39,10 +45,16 @@ export function KycDocumentFields({
 }) {
   const [type, setType] = useState<KycDocumentType | "">(value?.type ?? "");
   const [number, setNumber] = useState(value?.number ?? "");
+  const [address, setAddress] = useState(value?.address ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const addressRequired = type === "AADHAAR";
   const saved =
-    value !== null && value.type === type && value.number === normalizeKycNumber(number);
+    value !== null &&
+    value.type === type &&
+    value.number === normalizeKycNumber(number) &&
+    (value.address ?? "") === tidyAddress(address) &&
+    (!addressRequired || Boolean(value.address));
   const idPrefix = `${pickupId}-kyc`;
 
   async function save() {
@@ -57,14 +69,23 @@ export function KycDocumentFields({
       document.getElementById(`${idPrefix}-number`)?.focus();
       return;
     }
+    const addressProblem = kycAddressProblem(type, address);
+    if (addressProblem) {
+      setError(addressProblem);
+      document.getElementById(`${idPrefix}-address`)?.focus();
+      return;
+    }
     setError(null);
     setIsSaving(true);
     try {
+      const tidy = tidyAddress(address);
       const updated = await apiClient.patch<PickupRequestDto>(`${apiBase}/${pickupId}/kyc-document`, {
         type,
         number: normalizeKycNumber(number),
+        ...(tidy ? { address: tidy } : {}),
       });
       setNumber(normalizeKycNumber(number));
+      setAddress(tidy);
       onChange(updated);
     } catch (err) {
       setError(errorMessage(err, "Couldn't save the document. Try again."));
@@ -109,6 +130,29 @@ export function KycDocumentFields({
             error={Boolean(error)}
           />
         </div>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={`${idPrefix}-address`}>
+          {addressRequired ? "Address on the Aadhaar card" : "Address on the document"}
+          {!addressRequired && (
+            <span className="font-normal text-muted-foreground"> (optional)</span>
+          )}
+        </Label>
+        <textarea
+          id={`${idPrefix}-address`}
+          value={address}
+          disabled={disabled}
+          onChange={(e) => setAddress(e.target.value)}
+          rows={compact ? 2 : 3}
+          maxLength={MAX_PERMANENT_ADDRESS_LENGTH}
+          autoComplete="off"
+          aria-describedby={`${idPrefix}-address-help`}
+          placeholder="House no., street, locality, city, state, PIN"
+          className="glass-field w-full resize-y rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        />
+        <p id={`${idPrefix}-address-help`} className="text-xs text-muted-foreground">
+          Copy it as printed. It is saved as the customer&apos;s permanent address.
+        </p>
       </div>
       <div className="flex items-center gap-3">
         <Button

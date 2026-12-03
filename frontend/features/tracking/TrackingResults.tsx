@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown } from "lucide-react";
-import type { TrackingBatchItemDto } from "@nationwide/shared-types";
+import { useEffect, useState } from "react";
+import { ChevronDown, ExternalLink } from "lucide-react";
+import { isHttpUrl, type TrackingBatchItemDto } from "@nationwide/shared-types";
 import { ErrorState } from "@/components/ui/page-state";
 import { TrackingStatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils/cn";
@@ -19,6 +19,8 @@ export function TrackingResults({ items }: { items: TrackingBatchItemDto[] }) {
 
   if (items.length === 1) {
     const [item] = items;
+    const redirectUrl = trackingLink(item.result?.redirectUrl);
+    if (redirectUrl) return <CarrierRedirect url={redirectUrl} />;
     if (item.result) return <TrackingTimeline result={item.result} />;
     return (
       <ErrorState
@@ -46,9 +48,28 @@ export function TrackingResults({ items }: { items: TrackingBatchItemDto[] }) {
           const isOpen = open === item.reference;
           const newest = result?.events[result.events.length - 1];
           const panelId = `tracking-row-${item.reference}`;
+          const redirectUrl = trackingLink(result?.redirectUrl);
           return (
             <li key={item.reference} className="glass overflow-hidden rounded-2xl">
-              {result ? (
+              {result && redirectUrl ? (
+                <a
+                  href={redirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted/60"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-sm text-foreground">
+                      {result.internalTrackingNumber}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      Open the live tracking page
+                    </span>
+                  </span>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              ) : result ? (
                 <button
                   type="button"
                   aria-expanded={isOpen}
@@ -62,7 +83,6 @@ export function TrackingResults({ items }: { items: TrackingBatchItemDto[] }) {
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {[
-                        result.carrier?.name,
                         newest?.location,
                         newest ? formatScanTime(newest.eventTime, newest.localClock) : null,
                       ]
@@ -98,6 +118,38 @@ export function TrackingResults({ items }: { items: TrackingBatchItemDto[] }) {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** The "Others" carrier link to send the visitor to, when it is a safe http(s) address. */
+function trackingLink(url: string | null | undefined): string | null {
+  return url && isHttpUrl(url) ? url : null;
+}
+
+/**
+ * A parcel carried by a partner we have no live feed from: its own tracking page is the one
+ * with the scans, so the visitor goes straight there. The link stays on screen in case the
+ * browser blocks the move or they come back.
+ */
+function CarrierRedirect({ url }: { url: string }) {
+  useEffect(() => {
+    window.location.assign(url);
+  }, [url]);
+
+  return (
+    <div className="glass w-full max-w-xl space-y-3 rounded-2xl p-5 text-center sm:p-6" role="status">
+      <p className="text-sm font-medium text-foreground">
+        Opening the live tracking page for this parcel…
+      </p>
+      <a
+        href={url}
+        rel="noopener noreferrer"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Not moving? Open it here
+        <ExternalLink className="h-4 w-4" aria-hidden />
+      </a>
     </div>
   );
 }

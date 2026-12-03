@@ -10,8 +10,8 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type {
+  PublicTrackingResultDto,
   TrackingBatchItemDto,
-  TrackingResultDto,
 } from '@nationwide/shared-types';
 import { TrackBatchDto } from './dto/track-batch.dto';
 import { TrackingService } from './tracking.service';
@@ -48,7 +48,7 @@ export class TrackingController {
   @Get(':internalTrackingNumber')
   async getStatus(
     @Param('internalTrackingNumber') internalTrackingNumber: string,
-  ): Promise<TrackingResultDto> {
+  ): Promise<PublicTrackingResultDto> {
     // Walking the sequential range is slow (the throttle above) and, with this, pointless: no
     // full names, phone numbers or declared values come back.
     return publicTracking(

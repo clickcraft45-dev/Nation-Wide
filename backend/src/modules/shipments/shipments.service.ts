@@ -1,10 +1,14 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, type Shipment } from '@prisma/client';
-import type { TrackingStatusCode } from '@nationwide/shared-types';
+import {
+  OTHER_PROVIDER_CODE,
+  type TrackingStatusCode,
+} from '@nationwide/shared-types';
 import { PrismaService } from '../../database/prisma.service';
 import { ReviewsService } from '../reviews/reviews.service';
 import { RedisService } from '../../database/redis.service';
@@ -13,6 +17,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { templateForTrackingStatus } from '../notifications/templates';
 import { nextSequenceNumber } from './sequence';
 import { formatInternalTrackingNumber } from './tracking-number';
+import { otherCarrierFrom } from './other-carrier';
 
 const MANUAL_OVERRIDE_RAW_STATUS = 'MANUAL_OVERRIDE';
 
@@ -90,6 +95,7 @@ export class ShipmentsService {
     providerId: string,
     externalTrackingNumber: string,
     actorId: string,
+    otherCarrier: { name?: string; trackingUrl?: string } = {},
   ): Promise<ShipmentAdminDetail> {
     const shipment = await this.findByInternalTrackingNumber(
       internalTrackingNumber,
@@ -101,6 +107,21 @@ export class ShipmentsService {
     if (!provider) {
       throw new NotFoundException(`Shipping provider ${providerId} not found`);
     }
+
+    // "Others": a carrier we have no feed for. Its tracking link is what the customer gets sent
+    // to, so it is required; the name is for staff and may be left out.
+    const isOther = provider.code === OTHER_PROVIDER_CODE;
+    if (isOther && !otherCarrier.trackingUrl) {
+      throw new BadRequestException(
+        "Paste the carrier's tracking link for an AWB with Others",
+      );
+    }
+    const rawMetadata: Prisma.InputJsonValue | undefined = isOther
+      ? {
+          otherCarrierName: otherCarrier.name || null,
+          otherCarrierTrackingUrl: otherCarrier.trackingUrl!,
+        }
+      : undefined;
 
     // Same AWB should never quietly end up on two different shipments for the same reseller.
     const conflicting = await this.prisma.externalTrackingNumber.findFirst({
@@ -122,14 +143,23 @@ export class ShipmentsService {
     const isChanging =
       shipment.providerId !== providerId ||
       activeMapping?.externalTrackingNumber !== externalTrackingNumber;
+    const previousOther =
+      activeMapping?.providerId === providerId
+        ? otherCarrierFrom(activeMapping.rawMetadata)
+        : null;
 
     await this.prisma.$transaction([
       this.prisma.externalTrackingNumber.upsert({
         where: {
           shipmentId_providerId: { shipmentId: shipment.id, providerId },
         },
-        update: { externalTrackingNumber },
-        create: { shipmentId: shipment.id, providerId, externalTrackingNumber },
+        update: { externalTrackingNumber, rawMetadata },
+        create: {
+          shipmentId: shipment.id,
+          providerId,
+          externalTrackingNumber,
+          rawMetadata,
+        },
       }),
       this.prisma.shipment.update({
         where: { id: shipment.id },
@@ -149,15 +179,20 @@ export class ShipmentsService {
             providerCode: shipment.provider.code,
             externalTrackingNumber:
               activeMapping?.externalTrackingNumber ?? null,
+            ...(previousOther ? { otherCarrier: { ...previousOther } } : {}),
           },
           after: {
             providerId,
             providerCode: provider.code,
             externalTrackingNumber,
+            ...(rawMetadata ? { otherCarrier: rawMetadata } : {}),
           },
         },
       }),
     ]);
+    // The public tracking answer is cached: drop it so the new carrier (or the Others link to
+    // redirect to) shows on the next lookup rather than after the cache runs out.
+    await this.redis.cacheDel(trackingCacheKey(internalTrackingNumber));
 
     return this.findByInternalTrackingNumber(internalTrackingNumber);
   }

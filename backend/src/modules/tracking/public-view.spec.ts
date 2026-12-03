@@ -16,17 +16,39 @@ describe('publicTracking', () => {
         hsCode: '5208',
       },
     ],
+    carrier: {
+      code: 'WORLDFIRST',
+      name: 'World First',
+      trackingNumber: '1ZGX05920434345639',
+      trackingUrl: null,
+      forwardingNumber: '9204343456',
+      forwardingCarrier: 'UPS',
+    },
   } as unknown as TrackingResultDto;
 
-  it('keeps names short, the phone to its last four digits and items to names and counts', () => {
+  it('keeps names short and the phone to its last four digits', () => {
     const view = publicTracking(dto);
     expect(view.customerName).toBe('Ravi S.');
     expect(view.consigneeName).toBe('Arjun R.');
     expect(view.consigneePhone).toBe('•••• 0123');
-    expect(view.items).toEqual([
-      { description: 'Saree', category: 'Garments', quantity: 2 },
-    ]);
     expect(JSON.stringify(view)).not.toMatch(/4500|5208|Kumar|2015550/);
+  });
+
+  it('leaves out the carrier, its numbers and the contents', () => {
+    const view = publicTracking(dto);
+    expect(view).not.toHaveProperty('carrier');
+    expect(view).not.toHaveProperty('items');
+    expect(JSON.stringify(view)).not.toMatch(
+      /World First|1ZGX|9204343456|UPS|Saree/,
+    );
+  });
+
+  it('passes on the Others tracking link to redirect to', () => {
+    const link = 'https://track.example-carrier.in/?awb=AB123';
+    expect(publicTracking({ ...dto, redirectUrl: link }).redirectUrl).toBe(
+      link,
+    );
+    expect(publicTracking(dto).redirectUrl).toBeNull();
   });
 
   it('gives the same answer when applied twice', () => {

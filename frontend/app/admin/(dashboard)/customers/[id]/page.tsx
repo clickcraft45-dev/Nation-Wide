@@ -421,6 +421,18 @@ function ContactCard({ customer }: { customer: CustomerDto }) {
               <span className="text-muted-foreground">Not on file</span>
             )}
           </Fact>
+          <Fact icon={MapPin} label="Permanent address">
+            {customer.permanentAddress ? (
+              <>
+                {customer.permanentAddress}
+                <span className="block text-xs text-muted-foreground">
+                  From their ID document, taken at pickup
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">Not on file</span>
+            )}
+          </Fact>
           <Fact icon={ShieldCheck} label="Consent">
             {day(customer.consentGivenAt)}
             <span className="block text-xs text-muted-foreground">

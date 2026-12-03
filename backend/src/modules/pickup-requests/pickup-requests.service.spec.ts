@@ -59,6 +59,7 @@ const basePickupRequest = {
     phone: '+911234567890',
     kycDocumentType: 'AADHAAR',
     kycDocumentNumber: '123412341234',
+    permanentAddress: '8-2-293, Road No. 12, Banjara Hills, Hyderabad 500034',
     photos: [{ id: 'photo-kyc', kind: 'KYC', label: 'Front' }],
   },
   assignedPartner: { id: 'partner-1', name: 'Partner One', email: 'p1@nw.dev' },
@@ -1007,15 +1008,50 @@ describe('PickupRequestsService', () => {
   });
 
   describe('setKycDocument', () => {
-    it('stores the type and the number, tidied', async () => {
+    it('stores the type, the number tidied, and the Aadhaar address as the permanent address', async () => {
       await service.setKycDocument(
         'pr-1',
-        { type: 'AADHAAR', number: '1234 5678 9012' },
+        {
+          type: 'AADHAAR',
+          number: '1234 5678 9012',
+          address: '  12-3-45, Ameerpet, Hyderabad 500016 ',
+        },
         'partner-1',
       );
       expect(prisma.customer.update).toHaveBeenCalledWith({
         where: { id: 'customer-1' },
-        data: { kycDocumentType: 'AADHAAR', kycDocumentNumber: '123456789012' },
+        data: {
+          kycDocumentType: 'AADHAAR',
+          kycDocumentNumber: '123456789012',
+          permanentAddress: '12-3-45, Ameerpet, Hyderabad 500016',
+        },
+      });
+    });
+
+    it('refuses an Aadhaar without its address when none is on file', async () => {
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...basePickupRequest,
+        customer: { ...basePickupRequest.customer, permanentAddress: null },
+      });
+      await expect(
+        service.setKycDocument(
+          'pr-1',
+          { type: 'AADHAAR', number: '1234 5678 9012' },
+          'partner-1',
+        ),
+      ).rejects.toThrow(/address/);
+      expect(prisma.customer.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps the address on file when another document is saved without one', async () => {
+      await service.setKycDocument(
+        'pr-1',
+        { type: 'PAN', number: 'ABCDE1234F' },
+        'partner-1',
+      );
+      expect(prisma.customer.update).toHaveBeenCalledWith({
+        where: { id: 'customer-1' },
+        data: { kycDocumentType: 'PAN', kycDocumentNumber: 'ABCDE1234F' },
       });
     });
 
@@ -1657,6 +1693,14 @@ describe('PickupRequestsService', () => {
       await expect(
         service.verify('pr-1', VERIFY_DTO, 'partner-1'),
       ).rejects.toThrow(/ID document/);
+
+      prisma.pickupRequest.findUnique.mockResolvedValue({
+        ...basePickupRequest,
+        customer: { ...basePickupRequest.customer, permanentAddress: null },
+      });
+      await expect(
+        service.verify('pr-1', VERIFY_DTO, 'partner-1'),
+      ).rejects.toThrow(/address on the customer's Aadhaar/);
 
       prisma.pickupRequest.findUnique.mockResolvedValue({
         ...basePickupRequest,
